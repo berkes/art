@@ -14,33 +14,59 @@ import {
   StandardSize,
   Vormen,
 } from "@berkes/vormen";
-import { config } from "svgdom";
 
 const defaultSettings = {
   seed: "noodle-love",
-  columns: 3,
-  rows: 3,
+  columns: 10,
+  rows: 13,
+  strokeWidth: 2,
 };
-
-class LinePathData {
-  private _start: Point;
-  private _end: Point;
-
-  constructor(start: Point, end: Point) {
-    this._start = start;
-    this._end = end;
-  }
-
-  build(): string {
-    return `M ${this._start.x} ${this._start.y} L ${this._end.x} ${this._end.y}`;
-  }
-}
 
 enum Connector {
   P0,
   P1,
   P2,
   P3,
+}
+
+/**
+* A segment is one tile-crossing of a line: a straight line or an arc.
+*
+* Segments are kept as data, not as SVG path strings, so lines can be
+* measured, re-styled or re-ordered (e.g. for depth) before rendering.
+*/
+type Segment =
+  | { kind: "line"; from: Point; to: Point }
+  | { kind: "arc"; from: Point; to: Point; radius: number; sweep: 0 | 1 };
+
+function segmentCommand(segment: Segment): string {
+  return segment.kind === "line"
+    ? `L ${segment.to.x} ${segment.to.y}`
+    : `A ${segment.radius} ${segment.radius} 0 0 ${segment.sweep} ${segment.to.x} ${segment.to.y}`;
+}
+
+/**
+* A NoodleLine is a chain of segments where each segment's `from` equals the
+* previous segment's `to`. `layer` controls paint order: higher layers are
+* drawn later and therefore appear on top of lower ones.
+*/
+class NoodleLine {
+  constructor(
+    public segments: Segment[],
+    public layer: number = 0,
+  ) {}
+
+  get start(): Point {
+    return this.segments[0].from;
+  }
+
+  toPathData(): string {
+    const first = this.segments[0];
+    return [
+      `M ${first.from.x} ${first.from.y}`,
+      ...this.segments.map(segmentCommand),
+    ].join(" ");
+  }
 }
 
 /**
@@ -73,7 +99,7 @@ class Tile {
   private _x;
   private _y;
   private _size;
-  private _halfSize;
+  protected _halfSize;
 
   constructor(x: number, y: number, size: number) {
     this._x = x;
@@ -87,118 +113,142 @@ class Tile {
     return this;
   }
 
-  pathSection(from: Connector): Point[] {
+  connectors(): Connector[] {
+    return [Connector.P0, Connector.P1, Connector.P2, Connector.P3];
+  }
+
+  pointAt(connector: Connector): Point {
+    switch (connector) {
+      case Connector.P0:
+        return this.p0;
+      case Connector.P1:
+        return this.p1;
+      case Connector.P2:
+        return this.p2;
+      case Connector.P3:
+        return this.p3;
+    }
+  }
+
+  connectorAt(point: Point): Connector | undefined {
+    return this.connectors().find((c) => this.pointAt(c).equals(point));
+  }
+
+  /**
+  * The connector this tile pairs with `from`: entering at `from` means
+  * leaving at `exitConnector(from)`. This is the tile's track pairing.
+  */
+  exitConnector(_from: Connector): Connector {
     throw new Error("Method not implemented.");
   }
 
   connectsPointTo(from: Connector): Point {
+    return this.pointAt(this.exitConnector(from));
+  }
+
+  /**
+  * The shape of the track starting at `from`, as data. Rendering to SVG
+  * path syntax happens in `segmentCommand`, not here.
+  */
+  section(_from: Connector): Segment {
     throw new Error("Method not implemented.");
   }
 
+  /**
+  * World-edge midpoint: 0=top, 1=right, 2=bottom, 3=left.
+  * Unrotated, local connector i sits on world edge i.
+  */
+  private edgePoint(edge: 0 | 1 | 2 | 3): Point {
+    switch (edge) {
+      case 0:
+        return new Point(this._x + this._halfSize, this._y);
+      case 1:
+        return new Point(this._x + this._size, this._y + this._halfSize);
+      case 2:
+        return new Point(this._x + this._halfSize, this._y + this._size);
+      case 3:
+        return new Point(this._x, this._y + this._halfSize);
+    }
+  }
+
+  /**
+  * Rotating clockwise by `_rotation` moves local connector i onto world edge
+  * (i + rotation/90) mod 4 — see the diagram above this class: at 90°,
+  * p0 sits on the right edge, p1 on the bottom, p2 on the left, p3 on top.
+  */
+  private rotatedEdge(connector: Connector): 0 | 1 | 2 | 3 {
+    return ((connector + this._rotation / 90) % 4) as 0 | 1 | 2 | 3;
+  }
+
   get p0(): Point {
-    return new Point(this._x + this._halfSize, this._y);
+    return this.edgePoint(this.rotatedEdge(Connector.P0));
   }
 
   get p1(): Point {
-    return new Point(this._x + this._size, this._y + this._halfSize);
+    return this.edgePoint(this.rotatedEdge(Connector.P1));
   }
 
   get p2(): Point {
-    return new Point(this._x + this._halfSize, this._y + this._size);
+    return this.edgePoint(this.rotatedEdge(Connector.P2));
   }
 
   get p3(): Point {
-    return new Point(this._x, this._y + this._halfSize);
+    return this.edgePoint(this.rotatedEdge(Connector.P3));
   }
 }
 
 class RoundTile extends Tile {
-  override pathSection(from: Connector): Point[] {
-    // return [
-    //   `M ${this.p0.x} ${this.p0.y} A 1 1 0 0 0 ${this.p1.x} ${this.p1.y}`,
-    //   `M ${this.p2.x} ${this.p2.y} A 1 1 0 0 0 ${this.p3.x} ${this.p3.y}`
-    // ]
+  override exitConnector(from: Connector): Connector {
     switch (from) {
       case Connector.P0:
-      return [
-        this.p0, this.p1
-      ]
+        return Connector.P1;
       case Connector.P1:
-      return [
-        this.p1, this.p0
-      ]
+        return Connector.P0;
       case Connector.P2:
-      return [
-        this.p2, this.p3
-      ]
+        return Connector.P3;
       case Connector.P3:
-      return [
-        this.p3, this.p2
-      ]
+        return Connector.P2;
     }
   }
 
-  override connectsPointTo(begin: Connector): Point {
-    switch (begin) {
-      case Connector.P0:
-      return this.p1;
-      case Connector.P1:
-      return this.p0;
-      case Connector.P2:
-      return this.p3;
-      case Connector.P3:
-      return this.p2;
-    }
+  override section(from: Connector): Segment {
+    // Adjacent connectors form a quarter-circle elbow around the tile
+    // center, radius = half the tile size. In screen coordinates (y down),
+    // increasing connector index is clockwise, i.e. SVG sweep-flag 1.
+    const to = this.exitConnector(from);
+    const sweep = ((to - from + 4) % 4 === 1) ? 0 : 1;
+    return {
+      kind: "arc",
+      from: this.pointAt(from),
+      to: this.pointAt(to),
+      radius: this._halfSize,
+      sweep,
+    };
   }
 }
 
 class CrossTile extends Tile {
-  override pathSection(from: Connector): Point[] {
-    // return [
-    //   `M ${this.p0.x} ${this.p0.y} L ${this.p2.x} ${this.p2.y}`,
-    //   `M ${this.p1.x} ${this.p1.y} L ${this.p3.x} ${this.p3.y}`
-    // ]
-    //
+  override exitConnector(from: Connector): Connector {
     switch (from) {
       case Connector.P0:
-      return [
-        this.p0, this.p2
-      ]
+        return Connector.P2;
       case Connector.P1:
-      return [
-        this.p1, this.p3
-      ]
+        return Connector.P3;
       case Connector.P2:
-      return [
-        this.p2, this.p0
-      ]
+        return Connector.P0;
       case Connector.P3:
-      return [
-        this.p3, this.p1
-      ]
+        return Connector.P1;
     }
   }
 
-  override connectsPointTo(begin: Connector): Point {
-    switch (begin) {
-      case Connector.P0:
-      return this.p2;
-      case Connector.P1:
-      return this.p3;
-      case Connector.P2:
-      return this.p0;
-      case Connector.P3:
-      return this.p1;
-    }
+  override section(from: Connector): Segment {
+    return {
+      kind: "line",
+      from: this.pointAt(from),
+      to: this.connectsPointTo(from),
+    };
   }
 }
-
-config
-  .setFontDir("./assets")
-  .setFontFamilyMappings({
-    "Doto-Medium": "Doto-Medium.ttf",
-  })
-  .preloadFonts();
 
 function draw(rawSettings: SettingsData): string {
   const settings = Settings.parse(defaultSettings, rawSettings);
@@ -208,6 +258,7 @@ function draw(rawSettings: SettingsData): string {
     .withBackgroundColor("#fff");
 
   const canvas = drawing.build();
+  console.log([drawing.outerHeight, drawing.outerWidth], [drawing.height, drawing.width]);
 
   const grid = new Grid()
     .withSize(drawing.width, drawing.height)
@@ -215,9 +266,11 @@ function draw(rawSettings: SettingsData): string {
     .withRows(settings.rows)
     .withSquareCells();
 
+  canvas.add(grid.toSvg({}));
+
   const rand = new Random(settings.seed);
 
-  const lines: Point[][] = [];
+  const lines: NoodleLine[] = [];
   const tiles: Tile[] = [];
 
   grid.cells().forEach((cell) => {
@@ -228,68 +281,71 @@ function draw(rawSettings: SettingsData): string {
     tiles.push(tile);
   });
 
-  let current = tiles.pop()!;
-  // Take top, p0, this is the M of the first line
-  lines.push(current.pathSection(Connector.P0));
-  // Take the left, p3, this is the M of the second line
-  lines.push(current.pathSection(Connector.P3));
-  const LIMIT = 1000;
-  let tries = 0;
-  while (tiles.length > 0) {
-    if (tries++ > LIMIT) {
-      console.log("Too many tries");
-      break;
-    }
+  // Each tile has two tracks, pairing its four connectors (round: P0-P1 and
+  // P2-P3, cross: P0-P2 and P1-P3). Tracks of neighbouring tiles meet at
+  // shared edge points, so the whole grid decomposes into disjoint lines.
+  // We walk every line in both directions until both ends hit the boundary.
+  const usedTracks = new Set<string>();
+  const trackKey = (ti: number, c: Connector) => `${ti}:${c}`;
 
-    // Find the point where it connects to.
-    // Find the tile that has that point as p0, p1, p2, p3
-    const connectsToIdx = tiles.findIndex((tile) => tile.p0 === current.connectsPointTo(Connector.P0));
-    current = tiles.splice(connectsToIdx, 1)[0];
-    lines.push(current.pathSection(Connector.P0))
+  const markTrackUsed = (ti: number, entry: Connector) => {
+    const tile = tiles[ti];
+    usedTracks.add(trackKey(ti, entry));
+    usedTracks.add(trackKey(ti, tile.connectorAt(tile.connectsPointTo(entry))!));
+  };
+
+  // Find a tile that touches `point` with a track we have not walked yet.
+  const findHop = (point: Point): { ti: number; entry: Connector } | undefined => {
+    for (let ti = 0; ti < tiles.length; ti++) {
+      const entry = tiles[ti].connectorAt(point);
+      if (entry !== undefined && !usedTracks.has(trackKey(ti, entry))) {
+        return { ti, entry };
+      }
+    }
+    return undefined;
+  };
+
+  const walkLine = (startTi: number, startC: Connector): Segment[] => {
+    const line: Segment[] = [tiles[startTi].section(startC)];
+    markTrackUsed(startTi, startC);
+
+    // Extend the tail, then the head, until neither end connects further.
+    // Consecutive segments share an endpoint, so the line stays continuous.
+    for (;;) {
+      const hop = findHop(line[line.length - 1].to);
+      if (!hop) break;
+      const seg = tiles[hop.ti].section(hop.entry);
+      markTrackUsed(hop.ti, hop.entry);
+      line.push(seg);
+    }
+    for (;;) {
+      const hop = findHop(line[0].from);
+      if (!hop) break;
+      const tile = tiles[hop.ti];
+      // The tile is entered at hop.entry, but the segment must END at the
+      // current head, so take the track from its far end:
+      // section(exit) runs from the far end to pointAt(hop.entry).
+      const seg = tile.section(tile.exitConnector(hop.entry));
+      markTrackUsed(hop.ti, hop.entry);
+      line.unshift(seg);
+    }
+    return line;
+  };
+
+  for (let ti = 0; ti < tiles.length; ti++) {
+    for (const c of tiles[ti].connectors()) {
+      if (!usedTracks.has(trackKey(ti, c))) {
+        lines.push(new NoodleLine(walkLine(ti, c)));
+      }
+    }
   }
 
-  console.log(lines);
-
+  // SVG paints in document order: draw lower layers first so that higher
+  // lines overlay them.
+  lines.sort((a, b) => a.layer - b.layer);
   lines.forEach((line) => {
-    const start = line.shift()!;
-    canvas.circle(0.1).center(start.x, start.y).fill("red");
-    const lineSegments = line.map((point) => `L ${point.x} ${point.y}`).join(" ");
-    const dataString = `M ${start.x} ${start.y} ${lineSegments}`;
-    console.log(dataString);
-    canvas.path(dataString).fill("none").stroke({ color: "black", width: 0.1 });
-    // canvas.path(`M ${start.x} ${start.y} L ${end.x} ${end.y}`).fill("none").stroke("black").strokeWidth(0.01).strokeLinecap("round").strokeLinejoin("round");`
-
-  })
-
-  // lines.forEach((line) => {
-  //   canvas.path(line).fill("none").stroke("black");
-  // });
-
-
-//   grid.cells().forEach((cell) => {
-//     const tile = rand.pick([
-//       new RoundTile().rotate(rand.pick([0, 90, 180, 270])),
-//       new CrossTile().rotate(rand.pick([0, 90, 180, 270])),
-//     ]);
-//
-//     const g = canvas
-//       .group()
-//       .translate(cell.x, cell.y)
-//       .scale(cell.width / 2)
-//       .fill("none");
-//
-//     if (cell.row >= 0) {
-//       lines.push([tile.p0, tile.p1, tile.p2, tile.p3])
-//     }
-//
-//     g.circle(0.1).center(tile.p0.x, tile.p0.y).fill("red").stroke("none");
-//     g.circle(0.1).center(tile.p1.x, tile.p1.y).fill("yellow").stroke("none");
-//     g.circle(0.1).center(tile.p2.x, tile.p2.y).fill("green").stroke("none");
-//     g.circle(0.1).center(tile.p3.x, tile.p3.y).fill("blue").stroke("none");
-//
-//     // g.path(tile.pathSections().join(" ")).stroke("#000");
-//   });
-
+    canvas.path(line.toPathData()).fill("none").stroke({ color: "black", width: 2 });
+  });
   return drawing.svg();
 }
 

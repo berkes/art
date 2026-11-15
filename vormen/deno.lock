@@ -126,11 +126,11 @@
           "npm:commander@15"
         ]
       },
-      "jsr:@berkes/vormen-examples@0.8.0": {},
       "jsr:@berkes/vormen@0.8.0": {
         "dependencies": [
           "jsr:@std/assert@^1.0.19",
           "jsr:@std/cli@^1.0.32",
+          "jsr:@std/xml@0.2",
           "npm:@svgdotjs/svg.js@^3.2.8",
           "npm:alea@^1.0.1",
           "npm:commander@15",
