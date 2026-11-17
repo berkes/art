@@ -150,42 +150,6 @@ class ArcSegment extends Segment {
       midY + sideFactor * centerOffset * normalY,
     );
   }
-
-  /**
-  * Round join at a vertex: an arc of radius |distance| around the vertex,
-  * from previousEnd to nextStart. The sweep is chosen so the arc bulges to
-  * the offset side, via the bisector of the two segment normals.
-  */
-  static roundJoin(
-    vertex: Point,
-    previousEnd: Point,
-    nextStart: Point,
-    distance: number,
-  ): ArcSegment {
-    const bisectorX = previousEnd.x + nextStart.x - 2 * vertex.x;
-    const bisectorY = previousEnd.y + nextStart.y - 2 * vertex.y;
-    const startAngle = Math.atan2(
-      previousEnd.y - vertex.y,
-      previousEnd.x - vertex.x,
-    );
-    const endAngle = Math.atan2(
-      nextStart.y - vertex.y,
-      nextStart.x - vertex.x,
-    );
-    const bisectorAngle = Math.atan2(bisectorY, bisectorX);
-    const positiveAngle = (angle: number) =>
-      ((angle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    const sweep =
-      positiveAngle(bisectorAngle - startAngle) <=
-          positiveAngle(endAngle - startAngle) ? 1 : 0;
-    return new ArcSegment(
-      previousEnd,
-      nextStart,
-      vertex,
-      Math.abs(distance),
-      sweep,
-    );
-  }
 }
 
 /**
@@ -220,17 +184,6 @@ class NoodleLine {
     const result: Segment[] = [];
     for (let index = 0; index < offsetSegments.length; index++) {
       result.push(offsetSegments[index]);
-      if (index + 1 < offsetSegments.length) {
-        // Shared vertex of the original chain, and the two offset endpoints.
-        const vertex = this.segments[index].to;
-        const previousEnd = offsetSegments[index].to;
-        const nextStart = offsetSegments[index + 1].from;
-        if (previousEnd.dist(nextStart) > 1e-9) {
-          result.push(
-            ArcSegment.roundJoin(vertex, previousEnd, nextStart, distance),
-          );
-        }
-      }
     }
     return new NoodleLine(result, this.layer);
   }
@@ -431,7 +384,7 @@ function draw(rawSettings: SettingsData): string {
     .withRows(settings.rows)
     .withSquareCells();
 
-  // canvas.add(grid.toSvg({}));
+  canvas.add(grid.toSvg({}));
 
   const rand = new Random(settings.seed);
 
@@ -539,8 +492,8 @@ function draw(rawSettings: SettingsData): string {
 //     canvas.add(new NumberedPoint(outer.start, id + 11).toSvg());
 //     canvas.add(new NumberedPoint(outer.end, id + 12).toSvg());
 
-    // canvas.path(inner.toPathData()).fill("none").stroke({ color: "green", width: settings.strokeWidth });
-    // canvas.path(outer.toPathData()).fill("none").stroke({ color: "blue", width: settings.strokeWidth });
+    canvas.path(inner.toPathData()).fill("none").stroke({ color: "green", width: settings.strokeWidth });
+    canvas.path(outer.reverse().toPathData()).fill("none").stroke({ color: "blue", width: settings.strokeWidth });
   });
   lines.forEach((line) => {
     // canvas.path(line.toPathData()).fill("none").stroke({ color: "black", width: settings.strokeWidth });
