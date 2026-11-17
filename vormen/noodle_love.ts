@@ -12,6 +12,7 @@ import {
   Settings,
   type SettingsData,
   StandardSize,
+  Vector,
   Vormen,
 } from "@berkes/vormen";
 
@@ -51,6 +52,8 @@ abstract class Segment {
    */
   abstract reverse(): Segment;
 
+  abstract debug(index: number): Element;
+
   /** The SVG path command for this segment, ending at `to`. */
   abstract toPathCommand(): string;
 }
@@ -86,6 +89,11 @@ class LineSegment extends Segment {
   override toPathCommand(): string {
     return `L ${this.to.x} ${this.to.y}`;
   }
+
+  override debug(_index: number = 0): Element {
+    const group = new G();
+    return group;
+  }
 }
 
 class ArcSegment extends Segment {
@@ -94,7 +102,7 @@ class ArcSegment extends Segment {
     readonly to: Point,
     readonly center: Point,
     readonly radius: number,
-    readonly sweep: 0 | 1,
+    readonly sweep: boolean,
   ) {
     super();
   }
@@ -103,8 +111,9 @@ class ArcSegment extends Segment {
     // The center is to the right of travel when sweep=1, so a right offset
     // (distance>0) shrinks sweep=1 arcs and grows sweep=0 arcs. Endpoints
     // are projected radially, keeping the same angles and sweep.
-    const newRadius = this.radius - distance * (this.sweep === 1 ? 1 : -1);
+    const newRadius = this.radius - distance * (this.sweep ? 1 : -1);
     const scaleFactor = newRadius / this.radius;
+
     return new ArcSegment(
       new Point(
         this.center.x + (this.from.x - this.center.x) * scaleFactor,
@@ -121,11 +130,17 @@ class ArcSegment extends Segment {
   }
 
   override reverse(): ArcSegment {
-    return new ArcSegment(this.to, this.from, this.center, this.radius, this.sweep);
+    return new ArcSegment(this.to, this.from, this.center, this.radius, !this.sweep);
   }
 
   override toPathCommand(): string {
-    return `A ${this.radius} ${this.radius} 0 0 ${this.sweep} ${this.to.x} ${this.to.y}`;
+    return `A ${this.radius} ${this.radius} 0 0 ${this.sweep ? 1 : 0} ${this.to.x} ${this.to.y}`;
+  }
+
+  override debug(index: number = 0): Element {
+    const group = new G();
+    group.add(new Annotation(this.center, `${index} c`).toSvg());
+    return group;
   }
 
   /**
@@ -133,7 +148,7 @@ class ArcSegment extends Segment {
   * given radius and sweep flag: it lies on the perpendicular bisector of
   * the chord, to the right of travel for sweep=1, to the left for sweep=0.
   */
-  static centerOf(from: Point, to: Point, radius: number, sweep: 0 | 1): Point {
+  static centerOf(from: Point, to: Point, radius: number, sweep: boolean): Point {
     const midX = (from.x + to.x) / 2;
     const midY = (from.y + to.y) / 2;
     const deltaX = to.x - from.x;
@@ -144,7 +159,7 @@ class ArcSegment extends Segment {
     );
     const normalX = -deltaY / chordLength;
     const normalY = deltaX / chordLength;
-    const sideFactor = sweep === 1 ? 1 : -1;
+    const sideFactor = sweep ? 1 : -1;
     return new Point(
       midX + sideFactor * centerOffset * normalX,
       midY + sideFactor * centerOffset * normalY,
@@ -192,6 +207,19 @@ class NoodleLine {
     return new NoodleLine(this.segments.map((segment) => segment.reverse()).reverse(), this.layer);
   }
 
+  debug(): Element {
+    const bottomLeft = new Vector(5, 5);
+    const group = new G();
+    group.add(new Annotation(this.start, `START`, bottomLeft).toSvg());
+    this.segments.forEach((segment, i) => {
+      group.add(segment.debug(i));
+      group.add(new Annotation(segment.from, `${i}`).toSvg())
+    });
+    group.add(new Annotation(this.end, `${this.segments.length}`).toSvg())
+    group.add(new Annotation(this.end, "END", bottomLeft).toSvg())
+    return group;
+  }
+
   toPathData(): string {
     const first = this.segments[0];
     return [
@@ -201,14 +229,23 @@ class NoodleLine {
   }
 }
 
-class NumberedPoint {
+class Annotation {
   private readonly RADIUS = 5;
-  constructor(public readonly point: Point, public readonly number: number) {}
+  private readonly offset: Vector;
+  constructor(
+    public readonly point: Point,
+    public readonly annotation: string,
+    offset: Vector | undefined = undefined,
+  ) {
+    this.offset = offset || new Vector(this.RADIUS, -this.RADIUS);
+  }
+
 
   toSvg(): Element {
     const group = new G();
-    group.text(this.number.toString()).ax((this.point.x + this.RADIUS).toString()).ay((this.point.y - this.RADIUS).toString());
-    group.circle(5).cx(this.point.x).cy(this.point.y).fill("red");
+    const textPoint = this.point.add(this.offset);
+    group.text(this.annotation).ax(textPoint.x.toString()).ay(textPoint.y.toString());
+    group.circle(5).cx(this.point.x).cy(this.point.y).fill("black");
     return group;
   }
 }
@@ -337,7 +374,7 @@ class RoundTile extends Tile {
     // center, radius = half the tile size. In screen coordinates (y down),
     // increasing connector index is clockwise, i.e. SVG sweep-flag 1.
     const to = this.exitConnector(from);
-    const sweep = ((to - from + 4) % 4 === 1) ? 0 : 1;
+    const sweep = !((to - from + 4) % 4 === 1);
     const fromPoint = this.pointAt(from);
     const toPoint = this.pointAt(to);
     return new ArcSegment(
@@ -471,32 +508,27 @@ function draw(rawSettings: SettingsData): string {
   lines.sort((lineA, lineB) => lineA.layer - lineB.layer);
   const OFFSET = grid.cellWidth / 4;
   lines.forEach((line, i) => {
-    const id = (i + 1) * 1000;
+    // const id = (i + 1) * 1000;
     const inner = line.offset(-OFFSET);
     const outer = line.offset(OFFSET);
-    const segments = [
-       ...inner.segments,
-       new LineSegment(inner.end, outer.end),
-       ...outer.reverse().segments,
-       new LineSegment(outer.start, inner.start),
-    ];
-    const shape = new NoodleLine(segments, line.layer + 1);
-    canvas.path(shape.toPathData()).fill("grey").stroke({ color: "orange", width: 1 });
-
-    segments.forEach((segment, i) => {
-      canvas.add(new NumberedPoint(segment.from, id + i).toSvg())
-    });
-//     canvas.add(new NumberedPoint(inner.start, id + 1).toSvg());
-//     canvas.add(new NumberedPoint(inner.end, id + 2).toSvg())
-//
-//     canvas.add(new NumberedPoint(outer.start, id + 11).toSvg());
-//     canvas.add(new NumberedPoint(outer.end, id + 12).toSvg());
+    // const segments = [
+    //    ...inner.segments,
+    //    new LineSegment(inner.end, outer.end),
+    //    ...outer.reverse().segments,
+    //    new LineSegment(outer.start, inner.start),
+    // ];
+    // const shape = new NoodleLine(segments, line.layer + 1);
+    // canvas.path(shape.toPathData()).fill("grey").stroke({ color: "orange", width: 1 });
 
     canvas.path(inner.toPathData()).fill("none").stroke({ color: "green", width: settings.strokeWidth });
-    canvas.path(outer.reverse().toPathData()).fill("none").stroke({ color: "blue", width: settings.strokeWidth });
+    canvas.path(outer.reverse().toPathData()).fill("none").stroke({ color: "red", width: settings.strokeWidth });
+
+    // canvas.add(inner.debug());
+    canvas.add(outer.debug());
   });
   lines.forEach((line) => {
-    // canvas.path(line.toPathData()).fill("none").stroke({ color: "black", width: settings.strokeWidth });
+    canvas.path(line.toPathData()).fill("none").stroke({ color: "black", width: settings.strokeWidth });
+    canvas.add(line.debug());
   });
   return drawing.svg();
 }
