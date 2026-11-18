@@ -20,9 +20,9 @@ import { G, type Element } from "@svgdotjs/svg.js"
 
 const defaultSettings = {
   seed: "noodle-love",
-  columns: 2,
-  rows: 2,
-  strokeWidth: 2,
+  columns: 10,
+  rows: 13,
+  strokeWidth: 1,
 };
 
 enum Connector {
@@ -240,7 +240,6 @@ class Annotation {
     this.offset = offset || new Vector(this.RADIUS, -this.RADIUS);
   }
 
-
   toSvg(): Element {
     const group = new G();
     const textPoint = this.point.add(this.offset);
@@ -304,7 +303,7 @@ class Tile {
 
   connectorAt(point: Point): Connector | undefined {
     return this.connectors().find((connector) =>
-      this.pointAt(connector).equals(point)
+      this.pointAt(connector).dist(point) < 1e-6
     );
   }
 
@@ -421,17 +420,20 @@ function draw(rawSettings: SettingsData): string {
     .withRows(settings.rows)
     .withSquareCells();
 
-  canvas.add(grid.toSvg({}));
+  // canvas.add(grid.toSvg({}));
 
   const rand = new Random(settings.seed);
 
   const lines: NoodleLine[] = [];
   const tiles: Tile[] = [];
 
+  const rotations = [0, 90, 180, 270];
+
   grid.cells().forEach((cell) => {
+    const rotation = rand.pick(rotations) as 0 | 90 | 180 | 270;
     const tile = rand.pick([
-      new RoundTile(cell.x, cell.y, cell.width).rotate(0),
-      new CrossTile(cell.x, cell.y, cell.width).rotate(0),
+      new RoundTile(cell.x, cell.y, cell.width).rotate(rotation),
+      new CrossTile(cell.x, cell.y, cell.width).rotate(rotation),
     ]);
     tiles.push(tile);
   });
@@ -507,28 +509,18 @@ function draw(rawSettings: SettingsData): string {
   // lines overlay them.
   lines.sort((lineA, lineB) => lineA.layer - lineB.layer);
   const OFFSET = grid.cellWidth / 4;
-  lines.forEach((line, i) => {
-    // const id = (i + 1) * 1000;
+  lines.forEach((line) => {
     const inner = line.offset(-OFFSET);
     const outer = line.offset(OFFSET);
-    // const segments = [
-    //    ...inner.segments,
-    //    new LineSegment(inner.end, outer.end),
-    //    ...outer.reverse().segments,
-    //    new LineSegment(outer.start, inner.start),
-    // ];
-    // const shape = new NoodleLine(segments, line.layer + 1);
-    // canvas.path(shape.toPathData()).fill("grey").stroke({ color: "orange", width: 1 });
-
-    canvas.path(inner.toPathData()).fill("none").stroke({ color: "green", width: settings.strokeWidth });
-    canvas.path(outer.reverse().toPathData()).fill("none").stroke({ color: "red", width: settings.strokeWidth });
-
-    // canvas.add(inner.debug());
-    canvas.add(outer.debug());
-  });
-  lines.forEach((line) => {
+    const segments = [
+       ...inner.segments,
+       new LineSegment(inner.end, outer.end),
+       ...outer.reverse().segments,
+       new LineSegment(outer.start, inner.start),
+    ];
+    const shape = new NoodleLine(segments, line.layer);
+    canvas.path(shape.toPathData()).fill("white").stroke({ color: "black", width: settings.strokeWidth });
     canvas.path(line.toPathData()).fill("none").stroke({ color: "black", width: settings.strokeWidth });
-    canvas.add(line.debug());
   });
   return drawing.svg();
 }
