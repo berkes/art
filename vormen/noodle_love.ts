@@ -5,8 +5,10 @@
  * center.
  */
 import {
+CaptionBuilder,
   Drawing,
   Grid,
+  MetadataBuilder,
   Random,
   readSvg,
   Settings,
@@ -18,7 +20,7 @@ import { config } from "svgdom";
 
 const defaultSettings = {
   seed: "noodle-love",
-  columns: 20,
+  columns: 25,
   rows: 25,
 };
 
@@ -31,10 +33,31 @@ config
 
 function draw(rawSettings: SettingsData): string {
   const settings = Settings.parse(defaultSettings, rawSettings);
+  const metadata = new MetadataBuilder()
+    .title("Noodle Love")
+    .description(
+      "Truchet tiles forming noodle pattern with a heart in the center.",
+    )
+    .author("Bèr Kessels")
+    .date(new Date("2026-11-18"))
+    .url("https://github.com/berkes/art/tree/main/vormen/noodle_love.ts")
+    .license("https://creativecommons.org/licenses/by/4.0/")
+    .keywords(["truchet", "svg", "noodle", "heart"])
+    .settings(settings.asRecord())
+    .build();
+
+  const caption = new CaptionBuilder()
+    .template("{title} {seed}")
+    .fontSize(12)
+    .color("#555")
+    .build();
+
   const drawing = new Drawing()
     .withStandardSize(StandardSize.A4)
     .withMargin(20)
-    .withBackgroundColor("#fff");
+    .withBackgroundColor("#fff")
+    .withMetadata(metadata)
+    .withCaption(caption);
 
   const canvas = drawing.build();
 
@@ -78,32 +101,11 @@ function draw(rawSettings: SettingsData): string {
 
   canvas.rect(centerTileWidth, centerTileHeight).x(centerTileX).y(centerTileY)
     .fill("#ffffff");
-
   canvas.use("center-tile").x(centerTileX).y(centerTileY).width(
     centerTileWidth,
   ).height(
     centerTileHeight,
   );
-
-  const text = canvas
-    .text(`Noodle ${rand.seed}`)
-    .font({
-      family: "Doto",
-      variant: "Medium",
-      size: 12,
-      anchor: "end",
-    })
-    .fill("black")
-    .ax(drawing.width.toString())
-    .ay(drawing.height.toString());
-
-  const bbox = text.bbox();
-  canvas.rect(bbox.width, bbox.height)
-    .x(bbox.x)
-    .y(bbox.y)
-    .fill("black")
-    .radius(4);
-  canvas.add(text);
 
   return drawing.svg();
 }
