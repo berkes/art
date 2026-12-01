@@ -153,9 +153,9 @@ function draw(rawSettings: SettingsData): string {
       if (toProcess.some(v => v.label === "me")) {
         operationDistribution = new Map<OperationFn, number>(
           [
-            [hop, 0.2],
-            [merge, 0.4],
-            [split, 0.4]
+            [hop, 0.1],
+            [merge, 0.45],
+            [split, 0.45]
           ]
         );
       } else if (parentCount > settings.columns * settings.adjustAt) {
@@ -209,13 +209,94 @@ function draw(rawSettings: SettingsData): string {
     rows.set(i, new Map<number, Vertex>(previousRow.map((v, i) => [i, v])));
   }
 
+  const firstRow = rows.get(0)!;
+  const lastRow = rows.get(settings.rows - 1)!;
+  // There is one "me" vertex per row; collect those in the middle rows,
+  // because the pass-through needs outgoing edges for the second leg
+  const meVertices: Vertex[] = [];
+  rows.forEach((row, rowIndex) => {
+    if (rowIndex === 0 || rowIndex === settings.rows - 1) return;
+    const me = [...row.values()].find((v) => v.label === "me");
+    if (me) meVertices.push(me);
+  });
+
+  function findRoute(from: Vertex, to: Vertex): Edge[]{
+    if (from === to) return [];
+
+    // Build adjacency following edge direction (source -> target), so the
+    // route can never go back up the rows
+    const adjacency = new Map<Vertex, { vertex: Vertex; edge: Edge }[]>();
+    for (const edge of edges) {
+      if (!adjacency.has(edge.source)) adjacency.set(edge.source, []);
+      adjacency.get(edge.source)!.push({ vertex: edge.target, edge });
+    }
+
+    // BFS from `from` to `to`, remembering the edge used to reach each vertex
+    const visited = new Set<Vertex>([from]);
+    const cameFrom = new Map<Vertex, { prev: Vertex; edge: Edge }>();
+    const queue: Vertex[] = [from];
+
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (current === to) break;
+
+      for (const { vertex: neighbor, edge } of adjacency.get(current) ?? []) {
+        if (visited.has(neighbor)) continue;
+        visited.add(neighbor);
+        cameFrom.set(neighbor, { prev: current, edge });
+        queue.push(neighbor);
+      }
+    }
+
+    if (!cameFrom.has(to)) return [];
+
+    // Walk backwards from `to` to `from` collecting edges
+    const route: Edge[] = [];
+    let cursor = to;
+    while (cursor !== from) {
+      const { prev, edge } = cameFrom.get(cursor)!;
+      route.unshift(edge);
+      cursor = prev;
+    }
+
+    return route;
+  }
+
+  // Find a "you" path: from the top row, through a "me" vertex, to the
+  // bottom row, following edge direction, that is not the "me" path itself.
+  // Not every "me" vertex has both legs, so try them in random order.
+  const nonMeStarts = [...firstRow.values()].filter((v) => v.label !== "me");
+  const nonMeEnds = [...lastRow.values()].filter((v) => v.label !== "me");
+
+  const shuffledMe = rnd.shuffle(meVertices);
+
+  const youRoute: Edge[] = shuffledMe
+    .map((candidate) => {
+      const legToMe = nonMeStarts
+        .map((start) => ({ start, route: findRoute(start, candidate) }))
+        .find((x) => x.route.length > 0);
+      const legFromMe = legToMe
+        ? nonMeEnds
+            .map((end) => ({ end, route: findRoute(candidate, end) }))
+            .find((x) => x.route.length > 0)
+        : undefined;
+      return legToMe && legFromMe
+        ? [...new Set([...legToMe.route, ...legFromMe.route])]
+        : [];
+    })
+    .find((route) => route.length > 0 && route.some((e) => e.label !== "me")) ?? [];
+
+  if (youRoute.length === 0) {
+    throw new Error(
+      'No path from the top row to the bottom row through a "me" vertex exists for this seed',
+    );
+  }
+
   // Mark all vertices in the first row as start
-  const firstRow = rows.get(0)
-  if (firstRow) { firstRow.forEach((vertex) => vertex.label = vertex.label === "me" ? "me" : "start"); }
+  firstRow.forEach((vertex) => vertex.label = vertex.label === "me" ? "me" : "start");
 
   // Mark all vertices in the last row as stop
-  const lastRow = rows.get(settings.rows - 1);
-  if (lastRow) { lastRow.forEach((vertex) => vertex.label = vertex.label === "me" ? "me" : "stop"); }
+  lastRow.forEach((vertex) => vertex.label = vertex.label === "me" ? "me" : "stop");
 
   const rowHeight = drawing.height / (settings.rows);
   const repositionAroundMe = (columnWidth: number = (drawing.width / settings.columns)) => {
@@ -283,6 +364,11 @@ function draw(rawSettings: SettingsData): string {
   //repositionFitting();
   //repositionGrid();
 
+  // Mark the found route as "you" (overwrites the previous label for now)
+  const youVertices = new Set<Vertex>(youRoute.flatMap((e) => [e.source, e.target]));
+  youRoute.forEach((edge) => { edge.label = "you"; });
+  youVertices.forEach((vertex) => { vertex.label = "you"; });
+
   const linesGroup = canvas.group()
     .id("lines")
     .attr("groupmode", "layer", "http://www.inkscape.org/namespaces/inkscape")
@@ -291,6 +377,10 @@ function draw(rawSettings: SettingsData): string {
     .id("me")
     .attr("groupmode", "layer", "http://www.inkscape.org/namespaces/inkscape")
     .attr("label", "Me Layer", "http://www.inkscape.org/namespaces/inkscape");
+  const youGroup = canvas.group()
+    .id("you")
+    .attr("groupmode", "layer", "http://www.inkscape.org/namespaces/inkscape")
+    .attr("label", "You Layer", "http://www.inkscape.org/namespaces/inkscape");
 
   const ctrlPointOffset = rowHeight / 1.6;
 
@@ -307,12 +397,18 @@ function draw(rawSettings: SettingsData): string {
                     ${targetPos.x} ${targetPos.y}`;
     if (edge.label === "me")  {
       meGroup.path(pathData).fill('none').stroke({ width: width, color: "red"});
+    } else if (edge.label === "you") {
+      youGroup.path(pathData).fill('none').stroke({ width: width, color: "orange"});
     } else {
       linesGroup.path(pathData).fill('none').stroke({ width: width, color: "black"});
     }
 
     if (sourceVertex.label === "me") {
       meGroup.circle(settings.circleRadius * 2).cx(sourcePos.x).cy(sourcePos.y).fill("white").stroke({width: width, color: "red"});
+    }
+
+    if (sourceVertex.label === "you") {
+      youGroup.circle(settings.circleRadius * 1.5).cx(sourcePos.x).cy(sourcePos.y).fill("white").stroke({ width: width, color: "orange"});
     }
 
     if (sourceVertex.label === "split" || sourceVertex.label === "merge") {
@@ -339,6 +435,8 @@ function draw(rawSettings: SettingsData): string {
   linesGroup.scale(1.0, (drawing.height / (drawing.height +  settings.circleRadius)))
   meGroup.transform({ translateY: (settings.strokeWidth * 4 * 2)  });
   meGroup.scale(1.0, (drawing.height / (drawing.height +  settings.circleRadius)))
+  youGroup.transform({ translateY: (settings.strokeWidth * 4 * 2)  });
+  youGroup.scale(1.0, (drawing.height / (drawing.height +  settings.circleRadius)))
 
   return drawing.svg();
 }
