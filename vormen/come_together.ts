@@ -15,13 +15,40 @@ class Vertex {
 
   constructor(
     private readonly id: string,
-    public label: string = "",
+    public label: string[] = [],
   ) {
     this.position = new Point(0, 0);
   }
 
   toString(): string {
     return this.id
+  }
+
+  hasLabel(operation: string): boolean {
+    return this.label.includes(operation);
+  }
+
+  excludesLabel(operation: string): boolean {
+    return !this.hasLabel(operation);
+  }
+
+  addLabel(operation: string): Vertex {
+    this.label.push(operation);
+    return this;
+  }
+
+  removeLabel(operation: string): Vertex {
+    this.label = this.label.filter((label) => label !== operation);
+    return this;
+  }
+
+  toggleLabel(operation: string): Vertex {
+    if (this.hasLabel(operation)) {
+      this.removeLabel(operation);
+    } else {
+      this.addLabel(operation);
+    }
+    return this;
   }
 }
 type Cells = Map<number, Vertex>;
@@ -32,11 +59,38 @@ class Edge {
   constructor(
     public readonly source: Vertex,
     public readonly target: Vertex,
-    public label: string = "",
+    public label: string[] = [],
   ) {}
 
   toString(): string {
     return `${this.label} ${this.source}->${this.target}`
+  }
+
+  hasLabel(operation: string): boolean {
+    return this.label.includes(operation);
+  }
+
+  excludesLabel(operation: string): boolean {
+    return !this.hasLabel(operation);
+  }
+
+  addLabel(operation: string): Edge {
+    this.label.push(operation);
+    return this;
+  }
+
+  removeLabel(operation: string): Edge {
+    this.label = this.label.filter((label) => label !== operation);
+    return this;
+  }
+
+  toggleLabel(operation: string): Edge {
+    if (this.label.includes(operation)) {
+      this.removeLabel(operation);
+    } else {
+      this.addLabel(operation);
+    }
+    return this;
   }
 }
 
@@ -82,11 +136,11 @@ function draw(rawSettings: SettingsData): string {
   function split(parents: Vertex[]): Vertex[] {
     const newVertices: Vertex[] = [];
     for (const vertex of parents) {
-      vertex.label = vertex.label == "me" ? "me" : "split";
+      vertex.addLabel("split");
       const amount = rnd.between(1, 3);
       const labelIdx = rnd.between(0, amount - 1);
       for (let i = 0; i < amount; i++) {
-        const label = (i == labelIdx && vertex.label == "me") ? "me" : "";
+        const label = (i == labelIdx && vertex.hasLabel("me")) ? ["me"] : [""];
         const newVertex = new Vertex(`s_${edgeId++}`, label);
 
         edges.push(new Edge(vertex, newVertex, label));
@@ -99,13 +153,14 @@ function draw(rawSettings: SettingsData): string {
   }
 
   function merge(parents: Vertex[]): Vertex[] {
-    const vertexLabel = parents.some(v => v.label == "me") ? "me" : "merge";
-
-    const newVertex = new Vertex(`m_${edgeId++}`, vertexLabel);
+    const newVertex = new Vertex(`m_${edgeId++}`, ["merge"]);
+    if (parents.some(v => v.hasLabel("me"))) {
+      newVertex.addLabel("me");
+    }
 
     parents.forEach(v => {
-      const label = v.label == "me" ? "me" : "";
-      edges.push(new Edge(v, newVertex, label));
+      const labels = v.hasLabel("me") ? ["me", "merge"] : ["merge"];
+      edges.push(new Edge(v, newVertex, labels));
     });
 
     return [newVertex];
@@ -114,11 +169,11 @@ function draw(rawSettings: SettingsData): string {
   function hop(parents: Vertex[]): Vertex[] {
     const newVertices: Vertex[] = [];
     parents.forEach(v => {
-      const label = v.label == "me" ? "me" : "hop";
-      const newVertex = new Vertex(`h_${edgeId++}`, label);
+      const labels = v.hasLabel("me") ? ["me", "hop"] : ["hop"];
+      const newVertex = new Vertex(`h_${edgeId++}`, labels);
 
       newVertices.push(newVertex);
-      edges.push(new Edge(v, newVertex, label));
+      edges.push(new Edge(v, newVertex, labels));
     });
 
     return newVertices;
@@ -127,7 +182,7 @@ function draw(rawSettings: SettingsData): string {
   function stop(parents: Vertex[]): Vertex[] {
     const stopIdx = rnd.between(0, parents.length - 1);
     const stopped = parents.splice(stopIdx, 1)[0];
-    stopped.label = "stop";
+    stopped.addLabel("stop");
 
     return hop(parents);
   }
@@ -135,7 +190,7 @@ function draw(rawSettings: SettingsData): string {
   function start(parents: Vertex[]): Vertex[] {
     const newVertices = merge(parents);
 
-    const newVertex = new Vertex(`b_${edgeId++}`, 'start');
+    const newVertex = new Vertex(`b_${edgeId++}`, ["start"]);
     newVertices.push(newVertex);
     return newVertices;
   }
@@ -150,7 +205,7 @@ function draw(rawSettings: SettingsData): string {
       const toProcess = parents.splice(0, amount);
 
       let operationDistribution;
-      if (toProcess.some(v => v.label === "me")) {
+      if (toProcess.some(v => v.hasLabel("me"))) {
         operationDistribution = new Map<OperationFn, number>(
           [
             [hop, 0.1],
@@ -198,8 +253,8 @@ function draw(rawSettings: SettingsData): string {
   const roots = new Map<number, Vertex>();
   const meStart = Math.floor(settings.columns / 2) - 1;
   for (let i = 0; i < settings.columns; i++) {
-    const label = i === meStart ? "me" : "start";
-    roots.set(i, new Vertex(`r_${i}`, label));
+    const labels = i === meStart ? ["me", "start"] : ["start"];
+    roots.set(i, new Vertex(`r_${i}`, labels));
   }
   rows.set(0, roots);
   let previousRow = [...roots.values()];
@@ -216,7 +271,7 @@ function draw(rawSettings: SettingsData): string {
   const meVertices: Vertex[] = [];
   rows.forEach((row, rowIndex) => {
     if (rowIndex === 0 || rowIndex === settings.rows - 1) return;
-    const me = [...row.values()].find((v) => v.label === "me");
+    const me = [...row.values()].find((v) => v.hasLabel("me"));
     if (me) meVertices.push(me);
   });
 
@@ -265,8 +320,8 @@ function draw(rawSettings: SettingsData): string {
   // Find a "you" path: from the top row, through a "me" vertex, to the
   // bottom row, following edge direction, that is not the "me" path itself.
   // Not every "me" vertex has both legs, so try them in random order.
-  const nonMeStarts = [...firstRow.values()].filter((v) => v.label !== "me");
-  const nonMeEnds = [...lastRow.values()].filter((v) => v.label !== "me");
+  const nonMeStarts = [...firstRow.values()].filter((v) => v.excludesLabel("me"));
+  const nonMeEnds = [...lastRow.values()].filter((v) => v.excludesLabel("me"));
 
   const shuffledMe = rnd.shuffle(meVertices);
 
@@ -284,7 +339,7 @@ function draw(rawSettings: SettingsData): string {
         ? [...new Set([...legToMe.route, ...legFromMe.route])]
         : [];
     })
-    .find((route) => route.length > 0 && route.some((e) => e.label !== "me")) ?? [];
+    .find((route) => route.length > 0 && route.some((e) => e.excludesLabel("me"))) ?? [];
 
   if (youRoute.length === 0) {
     throw new Error(
@@ -293,17 +348,17 @@ function draw(rawSettings: SettingsData): string {
   }
 
   // Mark all vertices in the first row as start
-  firstRow.forEach((vertex) => vertex.label = vertex.label === "me" ? "me" : "start");
+  firstRow.forEach((vertex) => vertex.addLabel("start"));
 
   // Mark all vertices in the last row as stop
-  lastRow.forEach((vertex) => vertex.label = vertex.label === "me" ? "me" : "stop");
+  lastRow.forEach((vertex) => vertex.addLabel("stop"));
 
   const rowHeight = drawing.height / (settings.rows);
   const repositionAroundMe = (columnWidth: number = (drawing.width / settings.columns)) => {
     // Reposition all vertices
     const centerX = drawing.width / 2;
     rows.forEach((row, rowIndex) => {
-      const meVertexIndex = findKeyForValue(row, (vertex) => vertex.label === "me") || -1;
+      const meVertexIndex = findKeyForValue(row, (vertex) => vertex.hasLabel("me")) || -1;
       row.forEach((vertex, columnIndex) => {
         // meVertex gets an x of centerX,
         // all vertices before meVertex get an x of centerX - (meVertexIndex - columnIndex) * columnWidth
@@ -366,8 +421,8 @@ function draw(rawSettings: SettingsData): string {
 
   // Mark the found route as "you" (overwrites the previous label for now)
   const youVertices = new Set<Vertex>(youRoute.flatMap((e) => [e.source, e.target]));
-  youRoute.forEach((edge) => { edge.label = "you"; });
-  youVertices.forEach((vertex) => { vertex.label = "you"; });
+  youRoute.forEach((edge) => { edge.addLabel("you"); });
+  youVertices.forEach((vertex) => { vertex.addLabel("you"); });
 
   const linesGroup = canvas.group()
     .id("lines")
@@ -395,27 +450,27 @@ function draw(rawSettings: SettingsData): string {
                   C ${sourcePos.x} ${sourcePos.y + ctrlPointOffset}
                     ${targetPos.x} ${targetPos.y - ctrlPointOffset}
                     ${targetPos.x} ${targetPos.y}`;
-    if (edge.label === "me")  {
+    if (edge.hasLabel("me"))  {
       meGroup.path(pathData).fill('none').stroke({ width: width, color: "red"});
-    } else if (edge.label === "you") {
+    } else if (edge.hasLabel("you")) {
       youGroup.path(pathData).fill('none').stroke({ width: width, color: "orange"});
     } else {
       linesGroup.path(pathData).fill('none').stroke({ width: width, color: "black"});
     }
 
-    if (sourceVertex.label === "me") {
+    if (sourceVertex.hasLabel("me")) {
       meGroup.circle(settings.circleRadius * 2).cx(sourcePos.x).cy(sourcePos.y).fill("white").stroke({width: width, color: "red"});
     }
 
-    if (sourceVertex.label === "you") {
+    if (sourceVertex.hasLabel("you")) {
       youGroup.circle(settings.circleRadius * 1.5).cx(sourcePos.x).cy(sourcePos.y).fill("white").stroke({ width: width, color: "orange"});
     }
 
-    if (sourceVertex.label === "split" || sourceVertex.label === "merge") {
+    if (sourceVertex.hasLabel("split") || sourceVertex.hasLabel("merge")) {
       linesGroup.circle(settings.circleRadius).cx(sourcePos.x).cy(sourcePos.y).fill("white").stroke({ width: width, color: "green"});
     }
 
-    if (sourceVertex.label === "start") {
+    if (sourceVertex.hasLabel("start")) {
       // /// Draw dots above the start
       // Array.from({length: 1}).forEach((_, i) => {
       //   linesGroup.circle(width).cx(sourcePos.x).cy(sourcePos.y - ((i + 1) * width * 2)).fill("black").stroke("none");
@@ -423,7 +478,7 @@ function draw(rawSettings: SettingsData): string {
       linesGroup.circle(settings.circleRadius).cx(sourcePos.x).cy(sourcePos.y).fill("white").stroke({ width: width, color: "blue"});
     }
 
-    if (targetVertex.label === "stop") {
+    if (targetVertex.hasLabel("stop")) {
       /// Draw dots below the stop
       // Array.from({length: 1}).forEach((_, i) => {
       //   linesGroup.circle(width).cx(targetPos.x).cy(targetPos.y + ((i + 1) * width * 2)).fill("black").stroke("none");
