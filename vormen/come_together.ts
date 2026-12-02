@@ -98,6 +98,7 @@ class Edge {
 
 const defaultSettings = {
   seed: "538830",
+  layout: "around-me",
   circleRadius: 1,
   strokeWidth: 0.5,
   columns: 60,
@@ -421,11 +422,26 @@ function draw(rawSettings: SettingsData): string {
   }
 
 
-  repositionAroundMe();
-  //repositionWidest();
-  //repositionWidestAroundMe();
-  //repositionFitting();
-  //repositionGrid();
+  switch(settings.layout) {
+    case "around-me":
+      repositionAroundMe();
+      break;
+    case "widest":
+      repositionWidest();
+      break;
+    case "widest-around-me":
+      repositionWidestAroundMe();
+      break;
+    case "fitting":
+      repositionFitting();
+      break;
+    case "grid":
+      repositionGrid();
+      break;
+    default:
+      throw new Error(`Unknown layout: ${settings.layout}`);
+  }
+
 
   // Mark the found route as "you" (overwrites the previous label for now)
   // const youVertices = new Set<Vertex>(youRoute.flatMap((e) => [e.source, e.target]));
