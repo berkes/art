@@ -11,6 +11,7 @@ import {
   TextBuilder,
   Vormen
 } from "@berkes/vormen";
+import { Line, G } from "@svgdotjs/svg.js";
 
 class Vertex {
   public position: Point;
@@ -384,18 +385,20 @@ function draw(rawSettings: SettingsData): string {
       othersGroup.path(pathData);
     }
 
+    const station = new Line().plot(-settings.circleRadius, 0, settings.circleRadius, 0);
+
     if (sourceVertex.hasLabel("me")) {
-      meGroup.circle(settings.circleRadius * 2).cx(sourcePos.x).cy(sourcePos.y).fill("white");
+      meGroup.add(station.clone().cx(sourcePos.x).cy(sourcePos.y));
     } else if (sourceVertex.hasLabel("split") || sourceVertex.hasLabel("merge")) {
-      othersGroup.circle(settings.circleRadius).cx(sourcePos.x).cy(sourcePos.y).fill("white");
+      othersGroup.add(station.clone().cx(sourcePos.x).cy(sourcePos.y));
     } else if (sourceVertex.hasLabel("start")) {
-      othersGroup.circle(settings.circleRadius).cx(sourcePos.x).cy(sourcePos.y).fill("white");
+      othersGroup.add(station.clone().cx(sourcePos.x).cy(sourcePos.y));
     }
 
     if (targetVertex.hasLabel("me")) {
-      meGroup.circle(settings.circleRadius * 2).cx(targetPos.x).cy(targetPos.y).fill("white");
+      meGroup.add(station.clone().cx(targetPos.x).cy(targetPos.y));
     } else if (targetVertex.hasLabel("stop")) {
-      othersGroup.circle(settings.circleRadius).cx(targetPos.x).cy(targetPos.y).fill("white");
+      othersGroup.add(station.clone().cx(targetPos.x).cy(targetPos.y));
     }
   });
 
