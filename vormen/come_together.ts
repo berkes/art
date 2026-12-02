@@ -7,6 +7,8 @@ import {
   Settings,
   type SettingsData,
   StandardSize,
+  SvgFont,
+  TextBuilder,
   Vormen
 } from "@berkes/vormen";
 
@@ -107,15 +109,21 @@ function draw(rawSettings: SettingsData): string {
   const settings = Settings.parse(defaultSettings, rawSettings);
   const rnd = new Random(settings.seed);
 
+  const lines = [
+    "Each life, a line, that meets, parts, begins, and",
+    "sometimes ends. Each year another chance to let",
+    "beauty emerge from the interaction between our lives,",
+    "our lines. Every composition unique."
+  ]
   const metadata = new MetadataBuilder()
-    .title("Cyclopean masonry")
-    .description("A grid of rounded rectangles with a noise-based offset")
+    .title("Our Lives Meet Somewhere")
+    .description(lines.join(" "))
     .author("Bèr Kessels")
     .copyright("Copyright 2026 Bèr Kessels")
     .date(new Date())
     .url("https://github.com/berkes/art/vormen/")
     .license("https://creativecommons.org/licenses/by/4.0/")
-    .keywords(["generative", "plotter"])
+    .keywords(["seasons", "graph", "generative", "plotter"])
     .settings(settings.asRecord()) // store the seed and other settings as JSON
     .build();
 
@@ -320,33 +328,33 @@ function draw(rawSettings: SettingsData): string {
   // Find a "you" path: from the top row, through a "me" vertex, to the
   // bottom row, following edge direction, that is not the "me" path itself.
   // Not every "me" vertex has both legs, so try them in random order.
-  const nonMeStarts = [...firstRow.values()].filter((v) => v.excludesLabel("me"));
-  const nonMeEnds = [...lastRow.values()].filter((v) => v.excludesLabel("me"));
-
-  const shuffledMe = rnd.shuffle(meVertices);
-
-  const youRoute: Edge[] = shuffledMe
-    .map((candidate) => {
-      const legToMe = nonMeStarts
-        .map((start) => ({ start, route: findRoute(start, candidate) }))
-        .find((x) => x.route.length > 0);
-      const legFromMe = legToMe
-        ? nonMeEnds
-            .map((end) => ({ end, route: findRoute(candidate, end) }))
-            .find((x) => x.route.length > 0)
-        : undefined;
-      return legToMe && legFromMe
-        ? [...new Set([...legToMe.route, ...legFromMe.route])]
-        : [];
-    })
-    .find((route) => route.length > 0 && route.some((e) => e.excludesLabel("me"))) ?? [];
-
-  if (youRoute.length === 0) {
-    throw new Error(
-      'No path from the top row to the bottom row through a "me" vertex exists for this seed',
-    );
-  }
-
+//   const nonMeStarts = [...firstRow.values()].filter((v) => v.excludesLabel("me"));
+//   const nonMeEnds = [...lastRow.values()].filter((v) => v.excludesLabel("me"));
+//
+//   const shuffledMe = rnd.shuffle(meVertices);
+//
+//   const youRoute: Edge[] = shuffledMe
+//     .map((candidate) => {
+//       const legToMe = nonMeStarts
+//         .map((start) => ({ start, route: findRoute(start, candidate) }))
+//         .find((x) => x.route.length > 0);
+//       const legFromMe = legToMe
+//         ? nonMeEnds
+//             .map((end) => ({ end, route: findRoute(candidate, end) }))
+//             .find((x) => x.route.length > 0)
+//         : undefined;
+//       return legToMe && legFromMe
+//         ? [...new Set([...legToMe.route, ...legFromMe.route])]
+//         : [];
+//     })
+//     .find((route) => route.length > 0 && route.some((e) => e.excludesLabel("me"))) ?? [];
+//
+//   if (youRoute.length === 0) {
+//     throw new Error(
+//       'No path from the top row to the bottom row through a "me" vertex exists for this seed',
+//     );
+//   }
+//
   // Mark all vertices in the first row as start
   firstRow.forEach((vertex) => vertex.addLabel("start"));
 
@@ -420,20 +428,15 @@ function draw(rawSettings: SettingsData): string {
   //repositionGrid();
 
   // Mark the found route as "you" (overwrites the previous label for now)
-  const youVertices = new Set<Vertex>(youRoute.flatMap((e) => [e.source, e.target]));
-  youRoute.forEach((edge) => { edge.addLabel("you"); });
-  youVertices.forEach((vertex) => { vertex.addLabel("you"); });
+  // const youVertices = new Set<Vertex>(youRoute.flatMap((e) => [e.source, e.target]));
+  // youRoute.forEach((edge) => { edge.addLabel("you"); });
+  // youVertices.forEach((vertex) => { vertex.addLabel("you"); });
 
-  const linesGroup = canvas.group()
-    .id("lines")
-    .attr("groupmode", "layer", "http://www.inkscape.org/namespaces/inkscape")
-    .attr("label", "Line Layer", "http://www.inkscape.org/namespaces/inkscape");
-  const meGroup = canvas.group()
-    .id("me")
+  const linesGroup = canvas.group().id("lines")
+  const meGroup = canvas.group().id("me")
     .attr("groupmode", "layer", "http://www.inkscape.org/namespaces/inkscape")
     .attr("label", "Me Layer", "http://www.inkscape.org/namespaces/inkscape");
-  const youGroup = canvas.group()
-    .id("you")
+  const youGroup = canvas.group().id("you")
     .attr("groupmode", "layer", "http://www.inkscape.org/namespaces/inkscape")
     .attr("label", "You Layer", "http://www.inkscape.org/namespaces/inkscape");
 
@@ -471,18 +474,10 @@ function draw(rawSettings: SettingsData): string {
     }
 
     if (sourceVertex.hasLabel("start")) {
-      // /// Draw dots above the start
-      // Array.from({length: 1}).forEach((_, i) => {
-      //   linesGroup.circle(width).cx(sourcePos.x).cy(sourcePos.y - ((i + 1) * width * 2)).fill("black").stroke("none");
-      // });
       linesGroup.circle(settings.circleRadius).cx(sourcePos.x).cy(sourcePos.y).fill("white").stroke({ width: width, color: "blue"});
     }
 
     if (targetVertex.hasLabel("stop")) {
-      /// Draw dots below the stop
-      // Array.from({length: 1}).forEach((_, i) => {
-      //   linesGroup.circle(width).cx(targetPos.x).cy(targetPos.y + ((i + 1) * width * 2)).fill("black").stroke("none");
-      // });
       linesGroup.circle(settings.circleRadius).cx(targetPos.x).cy(targetPos.y).fill("white").stroke({ width: width, color: "cyan"});
     }
   });
@@ -492,6 +487,44 @@ function draw(rawSettings: SettingsData): string {
   meGroup.scale(1.0, (drawing.height / (drawing.height +  settings.circleRadius)))
   youGroup.transform({ translateY: (settings.strokeWidth * 4 * 2)  });
   youGroup.scale(1.0, (drawing.height / (drawing.height +  settings.circleRadius)))
+
+  //==== Backside of the postcard: a description
+  const descriptionLayer = canvas.group().id("backside");
+  const text = new TextBuilder()
+    .content(`${metadata.title} N° ${settings.seed}`)
+    .font(SvgFont.named("EMSReadability"))
+    .size(6) // cap height in user units
+    .x(0) // left edge of the text
+    .y(10) // baseline of the text
+    .color("#000")
+    .strokeWidth(1)
+    .letterSpacing(0)
+    .build();
+  text.addTo(descriptionLayer);
+
+  let prevLine = text;
+  lines.forEach((line, i) => {
+    // Move all the lines an emptyline down
+    const yOff = i === 0 ? prevLine.height : 0;
+
+    const thisLine = new TextBuilder()
+      .content(`${line}`)
+      .font(SvgFont.named("EMSReadability"))
+      .size(6)
+      .x(0)
+      .y(prevLine.height + prevLine.y + yOff)
+      .color("#000")
+      .strokeWidth(1)
+      .letterSpacing(0)
+      .build();
+
+     thisLine.addTo(descriptionLayer);
+
+    prevLine = thisLine;
+  });
+
+  descriptionLayer.transform({ translateX: drawing.width - 4, translateY: 4, rotate: 90, origin: "top left"});
+  descriptionLayer.hide();
 
   return drawing.svg();
 }
