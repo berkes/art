@@ -114,8 +114,8 @@ function draw(rawSettings: SettingsData): string {
   const lines = [
     "Each life, a line, that meets, parts, begins, and",
     "sometimes ends. Each year another chance to let",
-    "beauty emerge from the interaction between our lives,",
-    "our lines. Every composition unique."
+    "beauty emerge from the interaction between our",
+    "lives, our lines. Every composition unique."
   ]
   const metadata = new MetadataBuilder()
     .title("Our Lives Meet Somewhere")
@@ -443,7 +443,7 @@ function draw(rawSettings: SettingsData): string {
   });
 
   descriptionLayer.transform({ translateX: drawing.width - 4, translateY: 4, rotate: 90, origin: "top left"});
-  descriptionLayer.hide();
+  // descriptionLayer.hide();
 
   return drawing.svg();
 }
