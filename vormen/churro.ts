@@ -2,8 +2,8 @@ import {
   constrain,
   type DrawFunction,
   Drawing,
+  Noise,
   Point,
-  Random,
   Settings,
   type SettingsData,
   StandardSize,
@@ -42,15 +42,116 @@ class BodyPart {
       this.center.add(this.direction.rotate(-Math.PI / 2).scale(this.radius)),
     ];
   }
+
+  /** True when `point` lies strictly inside this circle. */
+  contains(point: Point): boolean {
+    return point.dist(this.center) < this.radius;
+  }
+
+  /** Sample `samples` points evenly around this circle's circumference. */
+  boundaryPoints(samples: number): Point[] {
+    const points: Point[] = [];
+    for (let j = 0; j < samples; j++) {
+      const angle = (j / samples) * Math.PI * 2;
+      points.push(
+        new Point(
+          this.center.x + Math.cos(angle) * this.radius,
+          this.center.y + Math.sin(angle) * this.radius,
+        ),
+      );
+    }
+    return points;
+  }
+}
+
+class Snake {
+  public bodyParts: BodyPart[];
+
+  constructor(bodyParts: BodyPart[]) {
+    this.bodyParts = bodyParts;
+  }
+
+  /**
+   * Build a snake of `count` body parts starting at `start`, growing with
+   * random direction changes, constrained to the canvas bounds.
+   */
+  static build(
+    start: BodyPart,
+    count: number,
+    radius: number,
+    distance: number,
+    noise: Noise,
+    maxWidth: number,
+    maxHeight: number,
+  ): Snake {
+    const bodies: BodyPart[] = [start];
+    for (let i = 0; i < count; i++) {
+      const previousBody = bodies[i];
+      const newDirection = previousBody.direction.rotate(
+        noise.get(previousBody.center.x, i) * Math.PI / 4,
+        //rand.between(-Math.PI / 4, Math.PI / 4),
+      );
+      const nextBody = bodies[i].next(radius, newDirection, distance);
+      nextBody.center = new Point(
+        constrain(nextBody.center.x, nextBody.radius, maxWidth - nextBody.radius),
+        constrain(nextBody.center.y, nextBody.radius, maxHeight - nextBody.radius),
+      );
+      bodies.push(nextBody);
+    }
+    return new Snake(bodies);
+  }
+
+  /** True when `point` lies inside any body part except the one at `excludeIndex`. */
+  private containsExcept(point: Point, excludeIndex: number): boolean {
+    return this.bodyParts.some(
+      (bp, k) => k !== excludeIndex && bp.contains(point),
+    );
+  }
+
+  /**
+   * Outer boundary of the union of all body-part circles.
+   * Samples every circle, keeps only points not inside another part.
+   * Points are split into "upper" and "lower" relative to each part's
+   * direction, then chained forward (upper) and backward (lower) along
+   * the snake's spine so the polygon traces the true outline.
+   */
+  boundary(samplesPerCircle = 72): Point[] {
+    const upper: { idx: number; angle: number; p: Point }[] = [];
+    const lower: { idx: number; angle: number; p: Point }[] = [];
+
+    for (let i = 0; i < this.bodyParts.length; i++) {
+      const part = this.bodyParts[i];
+      const dirAngle = Math.atan2(part.direction.y, part.direction.x);
+      for (const p of part.boundaryPoints(samplesPerCircle)) {
+        if (this.containsExcept(p, i)) continue;
+        // Angle of p relative to the part's direction
+        const rel = Math.atan2(p.y - part.center.y, p.x - part.center.x) -
+          dirAngle;
+        const normalized = ((rel % (2 * Math.PI)) + 2 * Math.PI) %
+          (2 * Math.PI);
+        const entry = { idx: i, angle: normalized, p };
+        if (normalized < Math.PI) {
+          upper.push(entry);
+        } else {
+          lower.push(entry);
+        }
+      }
+    }
+
+    upper.sort((a, b) => a.idx - b.idx || a.angle - b.angle);
+    lower.sort((a, b) => b.idx - a.idx || a.angle - b.angle);
+
+    return [...upper.map((e) => e.p), ...lower.map((e) => e.p)];
+  }
 }
 
 const defaultSettings = {
   seed: "123",
   line_width: 2,
-  distance: 15,
-  radius: 50,
+  distance: 40,
+  radius: 20,
   color_bg: "#800020",
-  color_primary: "#F3E6D5",
+  color_primary: "#969690",
   color_primary_l: "#FFF9F2",
   color_secondary: "#D45060",
 };
@@ -59,87 +160,37 @@ const draw: DrawFunction = (rawSettings: SettingsData): string => {
   const settings = Settings.parse(defaultSettings, rawSettings);
   const drawing = new Drawing()
     .withStandardSize(StandardSize.A4)
-    .withMargin(20)
-    .withBackgroundColor(settings.color_bg);
+    .withMargin(20);
 
   const canvas = drawing.build();
 
-  const rand = new Random();
+  const noise = new Noise(settings.seed);
 
-  const bodies = [
+  const snake = Snake.build(
     new BodyPart(
-      new Point(70, drawing.height / 2),
+      new Point(drawing.center.x, drawing.center.y),
       settings.radius,
       new Vector(1, 0),
     ),
-  ];
+    180,
+    settings.radius,
+    settings.distance,
+    noise,
+    drawing.width,
+    drawing.height,
+  );
 
-  const topConnectors = [
-    bodies[0].pointA,
-  ];
-  const bottomConnectors = [
-    bodies[0].pointB,
-  ];
-
-  for (let i = 0; i < 14; i++) {
-    const previousBody = bodies[i];
-    const newDirection = previousBody.direction.rotate(
-      rand.between(-Math.PI / 4, Math.PI / 4),
-    );
-    const nextBody = bodies[i].next(
-      settings.radius,
-      newDirection,
-      settings.distance,
-    );
-
-    // Push onto canvas
-    const centerX = constrain(
-      nextBody.center.x,
-      0 + nextBody.radius,
-      drawing.width - nextBody.radius,
-    );
-    const centerY = constrain(
-      nextBody.center.y,
-      0 + nextBody.radius,
-      drawing.height - nextBody.radius,
-    );
-    nextBody.center = new Point(centerX, centerY);
-    bodies.push(nextBody);
-    topConnectors.push(nextBody.pointA);
-    bottomConnectors.push(nextBody.pointB);
-  }
-
-  let dataString = `M ${topConnectors[0].x} ${topConnectors[0].y}`;
-
-  bodies.forEach((body) => {
-    canvas.circle(body.radius * 2).center(body.center.x, body.center.y).fill(
-      "none",
-    ).stroke(settings.color_primary);
-    const top = body.pointA;
-    // controlpoint for smooth curve is tangent of the point on the circle and half a radius in opposite direction of the body
-    // const controlP = top.add(body.direction.rotate(Math.PI).multiply(settings.distance/2));
-    // canvas.line(top.x, top.y, controlP.x, controlP.y).stroke("black");
-    // canvas.circle(5).center(controlP.x, controlP.y).fill("red");
-    // dataString += `S ${controlP.x},${controlP.y},${top.x}, ${top.y}`;
-    dataString += `L ${top.x} ${top.y}`;
+  //const boundary = snake.boundary();
+  snake.bodyParts.map((bp) => {
+    canvas.circle(bp.radius * 2).center(bp.center.x, bp.center.y).fill("none").stroke({ width: settings.line_width, color: settings.color_primary });
   });
 
-  dataString += ` L ${bottomConnectors[bottomConnectors.length - 1].x} ${
-    bottomConnectors[bottomConnectors.length - 1].y
-  }`;
-
-  bodies.reverse().forEach((body) => {
-    const bottom = body.pointB;
-    dataString += `L ${bottom.x} ${bottom.y}`;
-  });
-  dataString += " Z";
-  console.log(dataString);
-  canvas.path(dataString).fill("none").stroke({
-    color: settings.color_primary,
-    width: settings.line_width,
-  });
-
-  return drawing.svg();
+//   const pointsAttr = boundary.map((p) => `${p.x},${p.y}`).join(" ");
+//   canvas.polygon(pointsAttr)
+//     .fill("none")
+//     .stroke({ width: settings.line_width, color: settings.color_primary });
+//
+   return drawing.svg();
 };
 
 Vormen(draw, defaultSettings);
