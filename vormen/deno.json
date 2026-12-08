@@ -14,6 +14,8 @@
     "@std/collections": "jsr:@std/collections@^1.4.0",
     "@svgdotjs/svg.filter.js": "npm:@svgdotjs/svg.filter.js@^3.0.10",
     "@svgdotjs/svg.js": "npm:@svgdotjs/svg.js@^3.2.8",
+    "@svgdotjs/svg.topath.js": "npm:@svgdotjs/svg.topath.js@^2.0.4",
+    "path-intersection": "npm:path-intersection@^4.2.1",
     "svgdom": "npm:svgdom@^0.1.29"
   },
   "links": ["../../vormen"],

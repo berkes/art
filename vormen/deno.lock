@@ -1,18 +1,48 @@
 {
   "version": "5",
   "specifiers": {
+    "jsr:@std/assert@^1.0.19": "1.0.19",
+    "jsr:@std/cli@^1.0.32": "1.0.32",
     "jsr:@std/collections@^1.4.0": "1.4.0",
+    "jsr:@std/fmt@^1.0.10": "1.0.10",
+    "jsr:@std/internal@^1.0.12": "1.0.14",
+    "jsr:@std/internal@^1.0.14": "1.0.14",
+    "jsr:@std/xml@0.2": "0.2.0",
     "npm:@svgdotjs/svg.filter.js@^3.0.10": "3.0.10_@svgdotjs+svg.js@3.2.8",
     "npm:@svgdotjs/svg.js@^3.2.8": "3.2.8",
+    "npm:@svgdotjs/svg.topath.js@^2.0.4": "2.0.4_@svgdotjs+svg.js@3.2.8",
     "npm:alea@^1.0.1": "1.0.1",
     "npm:commander@15": "15.0.0",
     "npm:jsdom@^30.1.0": "30.1.1",
+    "npm:path-intersection@^4.2.1": "4.2.1",
     "npm:simplex-noise@^4.0.3": "4.0.3",
     "npm:svgdom@~0.1.29": "0.1.29"
   },
   "jsr": {
+    "@std/assert@1.0.19": {
+      "integrity": "eaada96ee120cb980bc47e040f82814d786fe8162ecc53c91d8df60b8755991e",
+      "dependencies": [
+        "jsr:@std/internal@^1.0.12"
+      ]
+    },
+    "@std/cli@1.0.32": {
+      "integrity": "188b3a100d6202d64e3f5bd3d799c7fa4f6d77f92cc65eb7f641c1fa0aa92a66",
+      "dependencies": [
+        "jsr:@std/fmt",
+        "jsr:@std/internal@^1.0.14"
+      ]
+    },
     "@std/collections@1.4.0": {
       "integrity": "bd7f74966e11de11b1f0420b7e8cb7bb381d8af7872b738443b92050db28c9c0"
+    },
+    "@std/fmt@1.0.10": {
+      "integrity": "90dfba288802ac6de82fb31d0917eb9e4450b9925b954d5e51fc29ac07419db5"
+    },
+    "@std/internal@1.0.14": {
+      "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
+    },
+    "@std/xml@0.2.0": {
+      "integrity": "e0b54ae29592bc1fc688109f78ef5c18680bf820ba8aa0a3990a115e709e58d2"
     }
   },
   "npm": {
@@ -90,6 +120,12 @@
     },
     "@svgdotjs/svg.js@3.2.8": {
       "integrity": "sha512-NUdbI/7FDdqGpzKmqr09IQoy9MUcrAC/3bC8gLgXi6OfJuyri450zMLvJekFUhuq3iN5gpdPjoSoStNl9Eijfg=="
+    },
+    "@svgdotjs/svg.topath.js@2.0.4_@svgdotjs+svg.js@3.2.8": {
+      "integrity": "sha512-/pxpVVRt2Y0+xhZJkIrEpN1r9rqAnzm5U0T1/WV8VEc++gUHBWLzZjCOZwle/HVDruK3jkBd+YmYKnccXjeRsQ==",
+      "dependencies": [
+        "@svgdotjs/svg.js"
+      ]
     },
     "@swc/helpers@0.5.23": {
       "integrity": "sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw==",
@@ -214,6 +250,9 @@
         "entities"
       ]
     },
+    "path-intersection@4.2.1": {
+      "integrity": "sha512-D6sD8o/EkJdoSbfyn4oOWmJpNrOTFOvb4kfHKq3uiV+pwdkHV3n08kHS0B272+Advy7A25yVqrpTctjw/ExG3A=="
+    },
     "punycode@2.3.1": {
       "integrity": "sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg=="
     },
@@ -331,6 +370,8 @@
       "jsr:@std/collections@^1.4.0",
       "npm:@svgdotjs/svg.filter.js@^3.0.10",
       "npm:@svgdotjs/svg.js@^3.2.8",
+      "npm:@svgdotjs/svg.topath.js@^2.0.4",
+      "npm:path-intersection@^4.2.1",
       "npm:svgdom@~0.1.29"
     ],
     "links": {
