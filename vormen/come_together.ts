@@ -11,7 +11,7 @@ import {
   TextBuilder,
   Vormen
 } from "@berkes/vormen";
-import { Line, G } from "@svgdotjs/svg.js";
+import { Line } from "@svgdotjs/svg.js";
 
 class Vertex {
   public position: Point;
@@ -341,7 +341,6 @@ function draw(rawSettings: SettingsData): string {
       });
     });
   }
-
 
   switch(settings.layout) {
     case "around-me":
