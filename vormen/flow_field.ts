@@ -93,8 +93,8 @@ async function draw(rawSettings: SettingsData): Promise<string> {
   const moonCenter = rand.point({
     x: radius,
     y: radius,
-    width: drawing.width - radius,
-    height: drawing.height - radius,
+    width: drawing.width - radius * 2,
+    height: drawing.height - radius * 2,
   });
 
   for (let offset = -w; offset < w; offset += pitchAcross) {
@@ -145,8 +145,6 @@ async function draw(rawSettings: SettingsData): Promise<string> {
     ["z"],
   ]);
   const moonData = moon.array();
-
-	const cutLines: Path[] = [];
 
   // loop over the lines and find the ones that intersect with the moon
   // and create new lines that stop at the intersections
