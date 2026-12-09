@@ -3,7 +3,9 @@ import {
   loadPalette,
   MetadataBuilder,
   Noise,
+  type PathArray,
   PathBuilder,
+  type PathSegment,
   Point,
   Random,
   Scheme,
@@ -13,11 +15,93 @@ import {
   Vector,
   Vormen,
 } from "@berkes/vormen";
-import { Path } from "@svgdotjs/svg.js";
 import findPathIntersections from "path-intersection";
 
-function inMoon(center: Point, radius: number, point: Point): boolean {
-  return center.dist(point) < radius;
+/** The moon: a circle, kept as center + radius for point tests and as an SVG
+ * path outline for intersection tests. */
+type Moon = {
+  center: Point;
+  radius: number;
+  outline: PathArray;
+};
+
+function makeMoon(center: Point, radius: number): Moon {
+  const cx = center.x;
+  const cy = center.y;
+  return {
+    center,
+    radius,
+    // Two half-circle arcs make the full outline.
+    outline: [
+      ["M", cx - radius, cy],
+      ["A", radius, radius, 0, 0, 0, cx + radius, cy],
+      ["A", radius, radius, 0, 0, 0, cx - radius, cy],
+      ["Z"],
+    ],
+  };
+}
+
+function inMoon(moon: Moon, point: Point): boolean {
+  return moon.center.dist(point) < moon.radius;
+}
+
+/** A point where a flow line crosses the moon's outline. */
+type Crossing = {
+  /** Index of the line vertex where the crossed edge starts:
+   * the edge runs from `line[edge]` to `line[edge + 1]`. */
+  edge: number;
+  point: Point;
+};
+
+/** A polyline as an SVG path array: `M p0 L p1 L p2 ...`.
+ * path-intersection numbers the segments of such a path by component index,
+ * so segment k is the edge from vertex k-1 to vertex k. */
+function polylinePath(points: Point[]): PathArray {
+  return [
+    ["M", points[0]!.x, points[0]!.y],
+    ...points.slice(1).map((p): PathSegment => ["L", p.x, p.y]),
+  ];
+}
+
+/** All crossings of a flow line with the moon's outline, ordered along the line. */
+function moonCrossings(line: Point[], moonOutline: PathArray): Crossing[] {
+  return findPathIntersections(polylinePath(line), moonOutline)
+    .sort((a, b) => a.segment1 - b.segment1 || a.t1 - b.t1)
+    .map((hit) => ({ edge: hit.segment1 - 1, point: new Point(hit.x, hit.y) }));
+}
+
+/** Split a line into the pieces between consecutive crossings, including the
+ * pieces from each end of the line up to the first/last crossing. */
+function splitAtCrossings(line: Point[], crossings: Crossing[]): Point[][] {
+  const pieces: Point[][] = [];
+  let piece: Point[] = [];
+  let start = 0;
+  crossings.forEach(({ edge, point }) => {
+    pieces.push(piece.concat(line.slice(start, edge + 1), [point]));
+    piece = [point];
+    start = edge + 1;
+  });
+  pieces.push(piece.concat(line.slice(start)));
+  // Drop degenerate pieces that consist of a single crossing point.
+  return pieces.filter((piece) => piece.length > 1);
+}
+
+/**
+ * Sort pieces into those inside and those outside the moon. Each piece runs
+ * between two crossings (or an endpoint and a crossing), so it lies entirely
+ * on one side of the moon: its middle vertex decides.
+ */
+function groupByMoonSide(
+  pieces: Point[][],
+  moon: Moon,
+): { insideMoon: Point[][]; outsideMoon: Point[][] } {
+  const insideMoon: Point[][] = [];
+  const outsideMoon: Point[][] = [];
+  pieces.forEach((piece) => {
+    const middle = piece[Math.floor(piece.length / 2)]!;
+    (inMoon(moon, middle) ? insideMoon : outsideMoon).push(piece);
+  });
+  return { insideMoon, outsideMoon };
 }
 
 function flowDirection(
@@ -133,58 +217,15 @@ async function draw(rawSettings: SettingsData): Promise<string> {
     });
   });
 
-  // Prepare the moon
-  const cx = moonCenter.x;
-  const cy = moonCenter.y;
-  const rx = radius;
-  const ry = radius;
-  const moon = new Path().plot([
-    ["M", cx - rx, cy],
-    ["A", rx, ry, 0, 0, 0, cx + rx, cy],
-    ["A", rx, ry, 0, 0, 0, cx - rx, cy],
-    ["z"],
-  ]);
-  const moonData = moon.array();
+  const moon = makeMoon(moonCenter, radius);
 
-  // loop over the lines and find the ones that intersect with the moon
-  // and create new lines that stop at the intersections
+  // Cut every line at the moon's outline; keep the pieces outside the moon.
   const cutLines: PathBuilder[] = [];
   paths.forEach((path) => {
-    // TODO: use the array instead. findPathIntersections doesn't work with the array that PathBuilder returns;
-    const pathString = path.build();
-    const vertices = path.points;
-
-    const hits = findPathIntersections(pathString, moonData)
-      .sort((a, b) => a.segment1 - b.segment1 || a.t1 - b.t1);
-
-    // map converted segment index back to vertex index: vertex k -> segment k+1
-    const cuts = hits.map((h) => ({
-      segIndex: h.segment1 - 1, // vertex before the crossing edge
-      point: new Point(h.x, h.y),
-    }));
-
-    let pieces: Point[][] = [];
-
-    if (cuts.length === 0) {
-      pieces = [vertices];
-    } else if (cuts.length === 1) {
-      const { segIndex, point } = cuts[0];
-      // line either starts outside and ends inside, or vice versa.
-      // assume you know which end is outside; if startVertex is outside:
-      if (!inMoon(moonCenter, radius, vertices[0]) || rand.chance(0.1)) {
-        pieces = [vertices.slice(0, segIndex + 1).concat(point)];
-      } else {
-        pieces = [[point].concat(vertices.slice(segIndex + 1))];
-      }
-    } else {
-      const [a, b] = cuts; // sorted, a.segIndex <= b.segIndex
-      pieces = [
-        vertices.slice(0, a.segIndex + 1).concat([a.point]),
-        [b.point].concat(vertices.slice(b.segIndex + 1)),
-      ];
-    }
-
-    pieces.forEach((piece) => cutLines.push(new PathBuilder(piece)));
+    const crossings = moonCrossings(path.points, moon.outline);
+    const pieces = splitAtCrossings(path.points, crossings);
+    const { outsideMoon } = groupByMoonSide(pieces, moon);
+    outsideMoon.forEach((piece) => cutLines.push(new PathBuilder(piece)));
   });
 
   const cutLinesGroup = canvas.group().id("cut-lines")
