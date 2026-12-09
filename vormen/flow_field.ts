@@ -128,6 +128,45 @@ function flowDirection(
   return gradient.rotate(-Math.PI / 2).normalized;
 }
 
+/** Everything needed to walk a flow line over the canvas. */
+type Flow = {
+  noise: Noise;
+  scale: number;
+  eps: number;
+  stepLength: number;
+  maxSteps: number;
+  width: number;
+  height: number;
+};
+
+/** Walk a flow line from `seed` in direction `sign` (+1 or -1) until it leaves
+ * the canvas or the flow dies. Returns the walked points, excluding the seed. */
+function walkFlowLine(flow: Flow, seed: Point, sign: 1 | -1): Point[] {
+  const points: Point[] = [];
+  let current = seed;
+  for (let i = 0; i < flow.maxSteps; i++) {
+    const dir = flowDirection(flow.noise, current, flow.scale, flow.eps);
+    if (dir === null) break;
+
+    const next = current.add(dir.scale(flow.stepLength * sign));
+    if (
+      next.x < 0 || next.x > flow.width || next.y < 0 || next.y > flow.height
+    ) break;
+
+    points.push(next);
+    current = next;
+  }
+  return points;
+}
+
+/** One flow line per seed: walk in both directions and join at the seed, so
+ * the line runs continuously from one end to the other. */
+function flowLineThrough(flow: Flow, seed: Point): PathBuilder {
+  const backwards = walkFlowLine(flow, seed, -1).reverse();
+  const forwards = walkFlowLine(flow, seed, 1);
+  return new PathBuilder([...backwards, seed, ...forwards]);
+}
+
 const defaultSettings = {
   seed: 1234,
   filename: "saves/flow_field-${settings.seed}.svg",
@@ -190,32 +229,17 @@ async function draw(rawSettings: SettingsData): Promise<string> {
     seeds.push(seed);
   }
 
-  const eps = 5;
-  const stepLength = settings.lineWidth;
-  const maxSteps = 1000 / stepLength; // Max thousand units long
+  const flow: Flow = {
+    noise,
+    scale: settings.flowfieldScale,
+    eps: 5,
+    stepLength: settings.lineWidth,
+    maxSteps: 1000 / settings.lineWidth, // Max thousand units long
+    width: drawing.width,
+    height: drawing.height,
+  };
 
-  const paths: PathBuilder[] = [];
-
-  seeds.forEach((seed) => {
-    [1, -1].forEach((sign) => {
-      let pathData = new PathBuilder([seed]);
-      let current = seed;
-      for (let i = 0; i < maxSteps; i++) {
-        const dir = flowDirection(noise, current, settings.flowfieldScale, eps);
-        if (dir === null) break;
-
-        const next = current.add(dir.scale(stepLength * sign));
-        if (
-          next.x < 0 || next.x > drawing.width || next.y < 0 ||
-          next.y > drawing.height
-        ) break;
-
-        pathData = pathData.push(next);
-        current = next;
-      }
-      paths.push(pathData);
-    });
-  });
+  const paths: PathBuilder[] = seeds.map((seed) => flowLineThrough(flow, seed));
 
   const moon = makeMoon(moonCenter, radius);
 
@@ -224,8 +248,11 @@ async function draw(rawSettings: SettingsData): Promise<string> {
   paths.forEach((path) => {
     const crossings = moonCrossings(path.points, moon.outline);
     const pieces = splitAtCrossings(path.points, crossings);
-    const { outsideMoon } = groupByMoonSide(pieces, moon);
-    outsideMoon.forEach((piece) => cutLines.push(new PathBuilder(piece)));
+    const { outsideMoon, insideMoon } = groupByMoonSide(pieces, moon);
+
+    outsideMoon.filter((_) => rand.chance(0.3)).forEach((piece) => cutLines.push(new PathBuilder(piece)));
+    insideMoon.filter((_) => rand.chance(0.7)).forEach((piece) => cutLines.push(new PathBuilder(piece)));
+
   });
 
   const cutLinesGroup = canvas.group().id("cut-lines")
