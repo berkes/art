@@ -384,11 +384,13 @@
         "dependencies": [
           "jsr:@std/assert@^1.0.19",
           "jsr:@std/cli@^1.0.32",
+          "jsr:@std/testing@^1.0.21",
           "jsr:@std/xml@0.2",
           "npm:@svgdotjs/svg.js@^3.2.8",
           "npm:alea@^1.0.1",
           "npm:commander@15",
           "npm:jsdom@^30.1.0",
+          "npm:path-intersection@^4.2.1",
           "npm:simplex-noise@^4.0.3",
           "npm:svgdom@~0.1.29"
         ]

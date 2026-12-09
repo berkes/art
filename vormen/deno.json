@@ -18,7 +18,7 @@
     "path-intersection": "npm:path-intersection@^4.2.1",
     "svgdom": "npm:svgdom@^0.1.29"
   },
-  "links": ["../../vormen"],
+  "links": ["../../vormen-lib"],
   "permissions": {
     "default": {
       "env": true,
