@@ -170,7 +170,7 @@ function flowLineThrough(flow: Flow, seed: Point): PathBuilder {
 const defaultSettings = {
   seed: 1234,
   filename: "saves/flow_field-${settings.seed}.svg",
-  flowfieldScale: 0.001,
+  flowfieldScale: 0.0005,
   lineWidth: 3,
   scheme: "SilverCharcoal",
 };
@@ -194,7 +194,7 @@ async function draw(rawSettings: SettingsData): Promise<string> {
 
   const drawing = new Drawing()
     .withMargin(40)
-    .withStandardSize(StandardSize.A5)
+    .withStandardSize(StandardSize.Post)
     .withBackgroundColor(scheme.get("bg"))
     .withMetadata(metadata);
 
