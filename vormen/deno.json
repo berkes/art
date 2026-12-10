@@ -15,6 +15,8 @@
     "@svgdotjs/svg.filter.js": "npm:@svgdotjs/svg.filter.js@^3.0.10",
     "@svgdotjs/svg.js": "npm:@svgdotjs/svg.js@^3.2.8",
     "@svgdotjs/svg.topath.js": "npm:@svgdotjs/svg.topath.js@^2.0.4",
+    "@types/d3-delaunay": "npm:@types/d3-delaunay@^6.0.4",
+    "d3-delaunay": "npm:d3-delaunay@^6.0.6",
     "path-intersection": "npm:path-intersection@^4.2.1",
     "svgdom": "npm:svgdom@^0.1.29"
   },
