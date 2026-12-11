@@ -138,15 +138,36 @@ type Flow = {
   width: number;
   height: number;
 };
+type WalkState = { turning: number };
 
 /** Walk a flow line from `seed` in direction `sign` (+1 or -1) until it leaves
  * the canvas or the flow dies. Returns the walked points, excluding the seed. */
-function walkFlowLine(flow: Flow, seed: Point, sign: 1 | -1): Point[] {
+function walkFlowLine(
+  flow: Flow,
+  seed: Point,
+  sign: 1 | -1,
+  state: WalkState,
+): Point[] {
+  const LOOPS_AT_ANGLE = 2 * Math.PI;
   const points: Point[] = [];
   let current = seed;
+  let prevAngle: number | null = null;
+
   for (let i = 0; i < flow.maxSteps; i++) {
     const dir = flowDirection(flow.noise, current, flow.scale, flow.eps);
     if (dir === null) break;
+
+    if (prevAngle !== null) {
+      // Wrap the delta into (-π, π] so a turn across the ±π boundary
+      // (e.g. 3.1 → -3.1) counts as a small turn, not a huge jump.
+      const delta = Math.atan2(
+        Math.sin(dir.angle - prevAngle),
+        Math.cos(dir.angle - prevAngle),
+      );
+      state.turning += sign * delta;
+      if (Math.abs(state.turning) > LOOPS_AT_ANGLE) break;
+    }
+    prevAngle = dir.angle;
 
     const next = current.add(dir.scale(flow.stepLength * sign));
     if (
@@ -162,13 +183,14 @@ function walkFlowLine(flow: Flow, seed: Point, sign: 1 | -1): Point[] {
 /** One flow line per seed: walk in both directions and join at the seed, so
  * the line runs continuously from one end to the other. */
 function flowLineThrough(flow: Flow, seed: Point): PathBuilder {
-  const backwards = walkFlowLine(flow, seed, -1).reverse();
-  const forwards = walkFlowLine(flow, seed, 1);
+  const state: WalkState = { turning: 0 };
+  const backwards = walkFlowLine(flow, seed, -1, state).reverse();
+  const forwards = walkFlowLine(flow, seed, 1, state);
   return new PathBuilder([...backwards, seed, ...forwards]);
 }
 
 const defaultSettings = {
-  seed: 1234,
+  seed: 538852,
   filename: "saves/flow_field-${settings.seed}.svg",
   flowfieldScale: 0.0005,
   lineWidth: 3,
@@ -250,9 +272,12 @@ async function draw(rawSettings: SettingsData): Promise<string> {
     const pieces = splitAtCrossings(path.points, crossings);
     const { outsideMoon, insideMoon } = groupByMoonSide(pieces, moon);
 
-    outsideMoon.filter((_) => rand.chance(0.3)).forEach((piece) => cutLines.push(new PathBuilder(piece)));
-    insideMoon.filter((_) => rand.chance(0.7)).forEach((piece) => cutLines.push(new PathBuilder(piece)));
-
+    outsideMoon.filter((_) => rand.chance(0.3)).forEach((piece) =>
+      cutLines.push(new PathBuilder(piece))
+    );
+    insideMoon.filter((_) => rand.chance(0.7)).forEach((piece) =>
+      cutLines.push(new PathBuilder(piece))
+    );
   });
 
   const cutLinesGroup = canvas.group().id("cut-lines")
