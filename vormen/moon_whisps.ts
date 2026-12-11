@@ -181,14 +181,14 @@ async function draw(rawSettings: SettingsData): Promise<string> {
   const scheme = new Scheme(palette, { bg: "coal", main: "silver" });
 
   const metadata = new MetadataBuilder()
-    .title("Moon")
-    .description("The moon cutout in flow fields")
+    .title("Moon Whisps")
+    .description("The moon, behind whisps of clouds")
     .author("Bèr Kessels")
     .copyright("Copyright 2026 Bèr Kessels")
     .date(new Date())
     .url("https://github.com/berkes/art/vormen/")
     .license("https://creativecommons.org/licenses/by/4.0/")
-    .keywords(["moon", "noise", "generative", "plotter"])
+    .keywords(["moon", "noise", "generative", "plotter", "flowfield"])
     .settings(settings.asRecord()) // store the seed and other settings as JSON
     .build();
 
