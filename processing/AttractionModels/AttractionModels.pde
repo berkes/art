@@ -1,5 +1,5 @@
 // Settings
-static final int NUM_PARTICLES = 4;
+static final int NUM_PARTICLES = 8;
 static final boolean RECORD = false;
 static final float DRAG_COEFFICIENT = 0.01;
 
@@ -44,13 +44,15 @@ void draw() {
     PVector dragForce = particle.getVelocity().copy();
     dragForce.mult(-1 * DRAG_COEFFICIENT);
     particle.applyForce(dragForce);
-
-    // for (Particle other : particles) {
-    //   if (other != particle) {
-    //     Attraction pair = new Attraction(particle, other);
-    //     pair.update();
-    //   }
-    // }
+ 
+ 
+    // All particles attract eachother.
+    for (Particle other : particles) {
+       if (other != particle) {
+         Attraction pair = new Attraction(particle, other, 0.1);
+         pair.update();
+       }
+    }
 
     if (attraction != null) {
       attraction.update();

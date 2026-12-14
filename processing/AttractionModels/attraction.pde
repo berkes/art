@@ -3,24 +3,31 @@ static final float ORBITAL_DISTANCE = 10;
 
 public class Attraction {
   Mover a, b;
+  float strength;
 
   private Attraction(Mover a, Mover b) {
     this.a = a;
     this.b = b;
+    this.strength = 1.0;
+  }
+  private Attraction(Mover a, Mover b, float strength) {
+    this.a = a;
+    this.b = b;
+    this.strength = strength;
   }
 
   public void update() {
-    PVector gravityForce = getGravityForce();
+    PVector gravityForce = getGravityForce().mult(strength);
     a.applyForce(gravityForce);
     b.applyForce(gravityForce.mult(-1));
 
-    PVector nudgeOutward = getNudgeOutward();
-    a.applyForce(nudgeOutward);
-    b.applyForce(nudgeOutward.mult(-1));
+    //PVector nudgeOutward = getNudgeOutward();
+    //a.applyForce(nudgeOutward);
+    //b.applyForce(nudgeOutward.mult(-1));
 
-    // PVector adjustmentForce = getAdjustmentForce();
-    // a.applyForce(adjustmentForce);
-    // b.applyForce(adjustmentForce.mult(-1));
+     //PVector adjustmentForce = getAdjustmentForce();
+     //a.applyForce(adjustmentForce);
+     //b.applyForce(adjustmentForce.mult(-1));
   }
 
   public boolean attracts(PVector point) {
@@ -29,7 +36,7 @@ public class Attraction {
 
   public PVector getGravityForce() {
     PVector delta = PVector.sub(b.getPosition(), a.getPosition());
-    float distance = constrain(delta.mag(), 5, 150); // Avoid singularities
+    float distance = constrain(delta.mag(), 10, 150); // Avoid singularities
     delta.normalize();
 
     float strength = (G * a.getMass() * b.getMass()) / (distance * distance);
@@ -37,35 +44,35 @@ public class Attraction {
   }
 
   public PVector getRepellingForce() {
-    return getGravityForce().mult(-1);
+    return getGravityForce().mult(strength).mult(-1);
   }
 
-  // public PVector getAdjustmentForce() {
-  //   PVector delta = PVector.sub(b.getPosition(), a.getPosition());
-  //   float distance = delta.mag();
+   public PVector getAdjustmentForce() {
+     PVector delta = PVector.sub(b.getPosition(), a.getPosition());
+     float distance = delta.mag();
 
-  //   // Ignore adjustment if particles are too far apart
-  //   if (distance > ORBITAL_DISTANCE) return new PVector(0, 0);
+     // Ignore adjustment if particles are too far apart
+     if (distance > ORBITAL_DISTANCE) return new PVector(0, 0);
 
-  //   delta.normalize();
-  //   float orbitalVelocity = sqrt(G * (a.getMass() + b.getMass()) / distance);
+     delta.normalize();
+     float orbitalVelocity = sqrt(G * (a.getMass() + b.getMass()) / distance);
 
-  //   PVector relativeVelocity = PVector.sub(b.getVelocity(), a.getVelocity());
-  //   PVector radialVelocity = delta.copy().mult(PVector.dot(relativeVelocity, delta));
-  //   PVector tangentialVelocity = PVector.sub(relativeVelocity, radialVelocity);
+     PVector relativeVelocity = PVector.sub(b.getVelocity(), a.getVelocity());
+     PVector radialVelocity = delta.copy().mult(PVector.dot(relativeVelocity, delta));
+     PVector tangentialVelocity = PVector.sub(relativeVelocity, radialVelocity);
 
-  //   // Reduce adjustment influence when particles are further apart
-  //   float correctionFactor = map(distance, 5, 50, 0.2, 0.008);
+     // Reduce adjustment influence when particles are further apart
+     float correctionFactor = map(distance, 5, 50, 0.2, 0.008);
 
-  //   PVector correction = delta.copy().rotate(HALF_PI).setMag(orbitalVelocity - tangentialVelocity.mag());
+     PVector correction = delta.copy().rotate(HALF_PI).setMag(orbitalVelocity - tangentialVelocity.mag());
 
-  //   float adjustment = map(mouseY, 0, height, 0, 1.0);
-  //   // Prevent excessive correction force
-  //   println(adjustment);
-  //   correction.limit(orbitalVelocity * adjustment);
+     float adjustment = map(mouseY, 0, height, 0, 1.0);
+     // Prevent excessive correction force
+     println(adjustment);
+     correction.limit(orbitalVelocity * adjustment);
 
-  //   return correction.mult(correctionFactor);
-  // }
+     return correction.mult(correctionFactor);
+   }
 
   public PVector getNudgeOutward() {
     float minOrbitDistance = 20;
