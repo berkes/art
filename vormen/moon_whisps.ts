@@ -190,10 +190,9 @@ function flowLineThrough(flow: Flow, seed: Point): PathBuilder {
 }
 
 const defaultSettings = {
-  seed: 538852,
+  seed: 776899, //538852 is one with both curls and narrow bands
   filename: "saves/flow_field-${settings.seed}.svg",
-  flowfieldScale: 0.0005,
-  lineWidth: 3,
+  lineWidth: 2,
   scheme: "SilverCharcoal",
 };
 
@@ -215,8 +214,8 @@ async function draw(rawSettings: SettingsData): Promise<string> {
     .build();
 
   const drawing = new Drawing()
-    .withMargin(40)
-    .withStandardSize(StandardSize.Post)
+    .withMargin(60)
+    .withStandardSize(StandardSize.A4)
     .withBackgroundColor(scheme.get("bg"))
     .withMetadata(metadata);
 
@@ -251,9 +250,11 @@ async function draw(rawSettings: SettingsData): Promise<string> {
     seeds.push(seed);
   }
 
+  // With 1080 px, 0.0005 is a good approx, with 560px 0.002 a good one.
+  const flowfieldScale = 0.6 / Math.min(drawing.width, drawing.height);
   const flow: Flow = {
     noise,
-    scale: settings.flowfieldScale,
+    scale: flowfieldScale,
     eps: 5,
     stepLength: settings.lineWidth,
     maxSteps: 1000 / settings.lineWidth, // Max thousand units long
