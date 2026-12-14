@@ -60,7 +60,7 @@ abstract class Segment {
   abstract toPathCommand(): string;
 }
 
-class LineSegment extends Segment {
+class _LineSegment extends Segment {
   constructor(
     readonly from: Point,
     readonly to: Point,
@@ -75,7 +75,7 @@ class LineSegment extends Segment {
     // Right normal of the travel direction in screen coordinates (y down).
     const normalX = -deltaY / length;
     const normalY = deltaX / length;
-    return new LineSegment(
+    return new _LineSegment(
       new Point(
         this.from.x + distance * normalX,
         this.from.y + distance * normalY,
@@ -89,7 +89,7 @@ class LineSegment extends Segment {
   }
 }
 
-class ArcSegment extends Segment {
+class _ArcSegment extends Segment {
   constructor(
     readonly from: Point,
     readonly to: Point,
@@ -106,7 +106,7 @@ class ArcSegment extends Segment {
     // are projected radially, keeping the same angles and sweep.
     const newRadius = this.radius - distance * (this.sweep === 1 ? 1 : -1);
     const scaleFactor = newRadius / this.radius;
-    return new ArcSegment(
+    return new _ArcSegment(
       new Point(
         this.center.x + (this.from.x - this.center.x) * scaleFactor,
         this.center.y + (this.from.y - this.center.y) * scaleFactor,
@@ -231,7 +231,7 @@ class CubicBezierSegment extends Segment {
 function draw(rawSettings: SettingsData): string {
   const _settings = Settings.parse(defaultSettings, rawSettings);
 
-  const rnd = new Random("123455");
+  const _rnd = new Random("123455");
 
   const drawing = new Drawing()
     .withStandardSize(StandardSize.A5)
