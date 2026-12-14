@@ -25,10 +25,6 @@ type Moon = {
   outline: PathArray;
 };
 
-type Star = {
-  center: Point;
-}
-
 function makeMoon(center: Point, radius: number): Moon {
   const cx = center.x;
   const cy = center.y;
@@ -245,8 +241,6 @@ async function draw(rawSettings: SettingsData): Promise<string> {
     height: drawing.height - radius * 2,
   });
 
-
-
   for (let offset = -w; offset < w; offset += pitchAcross) {
     const seed = moonCenter.add(dirNormal.scale(offset));
     if (
@@ -299,47 +293,6 @@ async function draw(rawSettings: SettingsData): Promise<string> {
   cutLines.forEach((path) => {
     cutLinesGroup.path(path.build());
   });
-
-
-  const stars: Star[] = [];
-
-  // Collect all points for easier looping.
-  // If becomes unperformant, probably stored best in a hashmap or quadtree
-  const allPoints: Point[] = cutLines.flatMap((line) => line.points);
-
-  // Band at which stars appear
-  const starBand = { min: drawing.width / 8, max: drawing.width / 4 };
-
-  for(let x = 0; x < drawing.width; x += 10) {
-    for(let y = 0; y < drawing.height; y += 10) {
-      const cell = new Point(x, y);
-      const closest: Point = allPoints.reduce((closest, point) => {
-        const dist = point.dist(cell);
-        if (dist < closest.dist(cell)) {
-          return point;
-        }
-        return closest;
-      }, allPoints[0]);
-
-      const dist = closest.dist(cell);
-      if (dist > starBand.min && dist < starBand.max) {
-        if (rand.chance(0.1)) {
-          // rand offset to avoid blocky grid
-          const center = rand.point({ x: cell.x, y: cell.y, width: 10, height: 10 });
-          stars.push({ center });
-        }
-      }
-    }
-  }
-
-  const starGroup = canvas.group().id("star");
-  stars.forEach((star) => {
-    starGroup.circle(settings.lineWidth).x(star.center.x).y(star.center.y).fill("none").stroke({
-      width: settings.lineWidth,
-      color: scheme.get("main"),
-    });
-  });
-
 
   const borderLineGroup = canvas.group().id("border-line")
     .stroke({
