@@ -1,22 +1,33 @@
 import {
-  constrain,
   type DrawFunction,
   Drawing,
-  Noise,
+  HobbyPathBuilder,
+  loadPalette,
+  PathBuilder,
   Point,
+  Random,
+  Scheme,
   Settings,
   type SettingsData,
   StandardSize,
   Vector,
   Vormen,
 } from "@berkes/vormen";
+import { type Box, Path } from "@svgdotjs/svg.js";
+import { hilbertSort } from "../../vormen-lib/src/path/hilbert_sort.ts";
 
-class BodyPart {
+const LOOP_PROTECT = 1000;
+
+class _BodyPart {
   public center: Point;
   public radius: number;
   public direction: Vector;
 
-  constructor(center: Point, radius: number, direction: Vector) {
+  constructor(
+    center: Point,
+    radius: number,
+    direction: Vector = new Vector(0, 0),
+  ) {
     this.center = center;
     this.radius = radius;
     this.direction = direction;
@@ -28,11 +39,6 @@ class BodyPart {
 
   get pointB(): Point {
     return this.bodyPoints()[1];
-  }
-
-  next(nextRadius: number, nextDirection: Vector, distance: number): BodyPart {
-    const nextCenter = this.center.add(this.direction.scale(distance));
-    return new BodyPart(nextCenter, nextRadius, nextDirection);
   }
 
   // Two points, on the circle, perpendicular to the direction
@@ -64,41 +70,11 @@ class BodyPart {
   }
 }
 
-class Snake {
-  public bodyParts: BodyPart[];
+class _Snake {
+  public bodyParts: _BodyPart[];
 
-  constructor(bodyParts: BodyPart[]) {
+  constructor(bodyParts: _BodyPart[]) {
     this.bodyParts = bodyParts;
-  }
-
-  /**
-   * Build a snake of `count` body parts starting at `start`, growing with
-   * random direction changes, constrained to the canvas bounds.
-   */
-  static build(
-    start: BodyPart,
-    count: number,
-    radius: number,
-    distance: number,
-    noise: Noise,
-    maxWidth: number,
-    maxHeight: number,
-  ): Snake {
-    const bodies: BodyPart[] = [start];
-    for (let i = 0; i < count; i++) {
-      const previousBody = bodies[i];
-      const newDirection = previousBody.direction.rotate(
-        noise.get(previousBody.center.x, i) * Math.PI / 4,
-        //rand.between(-Math.PI / 4, Math.PI / 4),
-      );
-      const nextBody = bodies[i].next(radius, newDirection, distance);
-      nextBody.center = new Point(
-        constrain(nextBody.center.x, nextBody.radius, maxWidth - nextBody.radius),
-        constrain(nextBody.center.y, nextBody.radius, maxHeight - nextBody.radius),
-      );
-      bodies.push(nextBody);
-    }
-    return new Snake(bodies);
   }
 
   /** True when `point` lies inside any body part except the one at `excludeIndex`. */
@@ -143,54 +119,149 @@ class Snake {
 
     return [...upper.map((e) => e.p), ...lower.map((e) => e.p)];
   }
+
+  /**
+   * Walks over a side and returns all points on that side,
+   * but skips points that are inside of other circles.
+   * This avoids "wrinkling"
+   */
+  skinPoints(side: "A" | "B"): Point[] {
+    return this.bodyParts
+      .map((part) => side === "A" ? part.pointA : part.pointB)
+      .filter((point) => (!this.containsExcept(point, 0)));
+  }
 }
 
 const defaultSettings = {
   seed: "123",
-  line_width: 2,
-  distance: 40,
-  radius: 20,
-  color_bg: "#800020",
-  color_primary: "#969690",
-  color_primary_l: "#FFF9F2",
-  color_secondary: "#D45060",
+  lineWidth: 30,
+  strokeWidth: 1,
+  length: 20,
+  stepLength: 20,
+  palette: "Velours",
+  filename: "saves/curro-${settings.seed}.svg",
 };
 
-const draw: DrawFunction = (rawSettings: SettingsData): string => {
+const draw: DrawFunction = async (
+  rawSettings: SettingsData,
+): Promise<string> => {
   const settings = Settings.parse(defaultSettings, rawSettings);
+  const scheme = new Scheme(await loadPalette(settings.palette), {
+    bg: "Burgundy",
+    main: "LightGrey",
+    support: "White",
+    highlight: "LightRed",
+  });
+
   const drawing = new Drawing()
     .withStandardSize(StandardSize.A4)
+    .withBackgroundColor(scheme.get("bg"))
     .withMargin(20);
 
   const canvas = drawing.build();
-
-  const noise = new Noise(settings.seed);
-
-  const snake = Snake.build(
-    new BodyPart(
-      new Point(drawing.center.x, drawing.center.y),
-      settings.radius,
-      new Vector(1, 0),
-    ),
-    180,
-    settings.radius,
-    settings.distance,
-    noise,
-    drawing.width,
-    drawing.height,
-  );
-
-  //const boundary = snake.boundary();
-  snake.bodyParts.map((bp) => {
-    canvas.circle(bp.radius * 2).center(bp.center.x, bp.center.y).fill("none").stroke({ width: settings.line_width, color: settings.color_primary });
+  canvas.fill("none").stroke({
+    color: scheme.get("main"),
+    width: settings.strokeWidth,
+    dasharray: "none",
   });
 
-//   const pointsAttr = boundary.map((p) => `${p.x},${p.y}`).join(" ");
-//   canvas.polygon(pointsAttr)
-//     .fill("none")
-//     .stroke({ width: settings.line_width, color: settings.color_primary });
-//
-   return drawing.svg();
+  const rand = new Random(settings.seed);
+
+  const joints: Point[] = [];
+
+  // CirclePacking
+  for (let i = 0; i < settings.length; i++) {
+    joints.push(
+      rand.point({
+        x: settings.lineWidth,
+        y: settings.lineWidth,
+        width: drawing.width - (2 * settings.lineWidth),
+        height: drawing.height - (2 * settings.lineWidth),
+      }),
+    );
+  }
+
+  // joints.forEach((joint) => {
+  //   canvas.circle(joint.radius * 2).cx(joint.center.x).cy(joint.center.y);
+  // });
+
+  const sortedCenters = hilbertSort(joints);
+  // sortedCenters.forEach((center, i) => {
+  //   canvas.text(`${i}`).ax(center.x.toString()).ay(center.y.toString());
+  // });
+
+  let flow = new HobbyPathBuilder(sortedCenters).withClosed(true);
+  let path = new Path().plot(flow.build());
+  let bbox = path.bbox();
+
+  const fits = (bbox: Box): boolean => {
+    return (bbox.x > 0 && bbox.y > 0 && bbox.x + bbox.width < drawing.width &&
+      bbox.y + bbox.height < drawing.height);
+  };
+
+  // Adjust points inwards until the hobby curve fits in the bbox.
+  let loops = 0;
+  while (!fits(bbox)) {
+    if (loops > LOOP_PROTECT) {
+      console.error("Loop protection triggered");
+      break;
+    }
+    loops++;
+
+    if (bbox.x < 0) {
+      const leftMost = sortedCenters.slice().sort((a, b) => a.x - b.x)[0];
+      const idx = sortedCenters.indexOf(leftMost);
+
+      sortedCenters[idx] = leftMost.add(new Vector(10, 0));
+    }
+
+    if (bbox.y < 0) {
+      const topMost = sortedCenters.slice().sort((a, b) => a.y - b.y)[0];
+      const idx = sortedCenters.indexOf(topMost);
+
+      sortedCenters[idx] = topMost.add(new Vector(0, 10));
+    }
+
+    if (bbox.x + bbox.width > drawing.width) {
+      const rightMost = sortedCenters.slice().sort((a, b) => b.x - a.x)[0];
+      const idx = sortedCenters.indexOf(rightMost);
+
+      sortedCenters[idx] = rightMost.add(new Vector(-10, 0));
+    }
+
+    if (bbox.y + bbox.height > drawing.height) {
+      const bottomMost = sortedCenters.slice().sort((a, b) => b.y - a.y)[0];
+      const idx = sortedCenters.indexOf(bottomMost);
+
+      sortedCenters[idx] = bottomMost.add(new Vector(0, -10));
+    }
+
+    flow = new HobbyPathBuilder(sortedCenters).withClosed(true);
+    path = new Path().plot(flow.build());
+    bbox = path.bbox();
+  }
+
+  const edges: Array<Array<Point>> = [[],[]];
+  for (let l = settings.stepLength; l < path.length(); l += settings.stepLength) {
+    const prev = path.pointAt(l - settings.stepLength);
+    const thisPoint = path.pointAt(l);
+
+    const tangent = new Vector(thisPoint.x - prev.x, thisPoint.y - prev.y);
+    const normal = tangent.rotate(90).normalized.scale(settings.lineWidth);
+
+    const center = new Point(thisPoint.x, thisPoint.y);
+    const edgeA = center.add(normal);
+    const edgeB = center.add(normal.scale(-1));
+    edges[0].push(edgeA);
+    edges[1].push(edgeB);
+  }
+
+  edges.values().forEach((edge) => {
+     const path = new HobbyPathBuilder(edge).withClosed(true);
+     canvas.path(path.build());
+  });
+
+  return drawing.svg();
 };
 
 Vormen(draw, defaultSettings);
